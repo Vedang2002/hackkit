@@ -43,6 +43,7 @@ function say(text, sub, err, undo) {
   c.style.animation = "none"; void c.offsetWidth; c.style.animation = "";
   clearTimeout(say.t); say.t = setTimeout(() => c.hidden = true, undo ? 12000 : err ? 7000 : 5000);
 }
+let allVisits = false;  // on a phone the home page lists five visits until asked for all
 const trail = [];  // the answers the user gave, newest last: "Back" returns to the last one
 const stepBack = () => { let last; while ((last = trail.pop()) && last.v !== V.id); return last && whereIs(last.f); };
 function ago(iso) {
@@ -153,7 +154,7 @@ SCENES.home = () => {
   const rows = LIST.map((v, i) => {
     const c = v.counts || {}, att = v.to_decide || 0;
     const meta = v.stage === "running" ? "Filling now" : c.filled != null ? `${c.filled} answered${att ? ` · <i>${att} to decide</i>` : ""}` : `${plural(v.photos, "photo")} · not filled yet`;
-    return `<a class="vrow" href="#/v/${v.id}"><span class="mono">${pad(i + 1)}</span><span class="nm">${esc(v.name)}</span><span class="go">${I.arrow}</span>
+    return `<a class="vrow ${i >= 5 ? "more" : ""}" href="#/v/${v.id}"><span class="mono">${pad(i + 1)}</span><span class="nm">${esc(v.name)}</span><span class="go">${I.arrow}</span>
       <span class="mt">${meta} · ${ago(v.updated)}</span><button class="del" data-act="del" data-id="${v.id}" aria-label="Delete this visit">×</button></a>`;
   }).join("");
   return `<section class="scene home">
@@ -171,8 +172,9 @@ SCENES.home = () => {
         <div><b>04</b><strong>Hand over</strong>What the planner must know.</div>
       </div>
     </div>
-    <aside class="recent"><span class="orb deco"><span class="core"></span></span>
-      <div><p class="eyebrow">(recent visits)</p><div style="margin-top:12px">${rows || `<p class="none">No visits yet.</p>`}</div></div></aside>
+    <aside class="recent ${allVisits ? "all" : ""}"><span class="orb deco"><span class="core"></span></span>
+      <div class="vwrap"><p class="eyebrow">(recent visits${LIST.length > 5 ? ` · ${LIST.length}` : ""})</p><div class="vlist">${rows || `<p class="none">No visits yet.</p>`}</div>
+        ${LIST.length > 5 ? `<button class="link vmore" data-act="all-visits">${allVisits ? "Show fewer" : `Show all ${LIST.length} visits`}</button>` : ""}</div></aside>
   </section>`;
 };
 
@@ -659,6 +661,7 @@ document.addEventListener("click", async e => {
     case "undo": { $("#caption").hidden = true;
       try { const r = await api(`/api/visits/${V.id}/undo`, {method: "POST"}); trail.pop(); await load(true); render(); return say("Taken back", `"${r.said}" changed nothing.`); }
       catch (x) { return say("There is nothing to take back", "", true); } }
+    case "all-visits": allVisits = !allVisits; return render();
     case "heard-no": $("#heard").hidden = true; return say("Discarded", "Nothing was changed.");
     case "heard-again": $("#heard").hidden = true; return startRec();
     case "close-panel": return go(`#/v/${V.id}/review/s/${R.b}`, true);
