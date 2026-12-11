@@ -2,3 +2,69 @@
 
 Format: `HH:MM — DECIDED / NOT DOING / ASSUMPTION — what — why — who`
 
+## 19:00 — PLAN (the direction was given by the team, so `/scope`'s three options are skipped)
+
+**One line:** Talk and snap during the visit; the checklist fills itself with proof, and the copilot tells you what is still missing before you leave the house.
+**Demo moment:** a visit with an asbestos-suspect roof, an old meter cabinet, one photo-vs-homeowner conflict and one missing photo goes in; the checklist fills live; the user fixes the conflict by voice and adds the missing photo; the checklist updates.
+**Money number:** not known yet. Ask a Reonic expert (BRIEF open question 4). No number goes on a slide until it has a source.
+
+### Pipeline: separate steps, each logged to the trace
+1. **Compile checklist**: any checklist JSON → the fields to fill, the photo slots, required flags, show/hide conditions. Nothing about a specific checklist lives in Python.
+2. **Read each photo** (vision, one call per photo, in parallel): what it shows, readable text (meter numbers, nameplates), what is hidden or closed. Blur, brightness and glare are measured in Python.
+3. **Sort photos into slots**: each photo proposes slots; Python enforces slot limits, groups near-duplicates, lists required slots left empty.
+4. **Read the conversation**: who is who (consultant, homeowner, others, played-back media), then statements per checklist segment, each with segment number and exact quote. Python checks every quote really is in the transcript.
+5. **Cross-check**: per field, compare what photos say and what was said. Measured beats guessed, a later correction beats the earlier statement, an expert beats a guess. A real photo-vs-conversation disagreement stays a **conflict** for the human.
+6. **Validate** (Python): option ids exist, single choice has one answer, hidden fields are skipped, signatures stay empty, required and unanswered = **missing**, low confidence = **needs human**.
+7. **Flags**: domain rules live in a knowledge file (meter cabinet, asbestos, main fuse, hot water, access), not in code.
+8. **Follow-up**: spoken list of what is still missing while on site; a drafted message to the homeowner that is only sent after a person approves.
+9. **Refine**: a correction (click or voice), a new photo or a new voice note re-runs only the affected steps. Human answers are never overwritten.
+10. **Score**: our own test visits with expected answers → per-field match table, shown in the app, failures included.
+
+### Contracts, so people can work in parallel
+- Visit state: `GET /api/visits/{id}` → `{items: {<itemId>: {value, status, confidence, evidence[], note, source}}, slots, photos, flags, followups, trace}`. The UI reads only this.
+- Test visit: `tests/visits/<name>/` with `photos/`, `transcript.json` (Reonic format), `checklist.json`, `expected.json` (`{itemId: value}` plus expected flags).
+
+### Order
+- **Thin slice, gate Sat 00:20:** steps 1–6 on one visit, checklist page with evidence, runs locally end to end.
+- **Then:** correction and add-photo (9) → flags (7) → voice notes and voice corrections → test visits and score (10) → photo quality → spoken gaps and homeowner message (8) → phone layout polish.
+- **Decide at the Sat 12:15 status check:** realtime voice conversation. Only if everything above passes three runs in a row.
+
+### NOT DOING
+- Logins, user accounts, multi-tenant anything.
+- A real connection to Reonic's product; we read and write the checklist JSON.
+- Cloud hosting. The demo runs on the laptop, with a recording as fallback and a tunnel if a phone must reach it.
+- A native phone app. One responsive web page.
+- Languages other than English.
+- Training or fine-tuning our own models.
+- Sending anything to a homeowner without a person approving it.
+- Video and PDF attachments beyond accepting the file into a slot.
+
+### Tasks (each under 2 h; owners to be filled in once the team is named)
+| # | Task | Done when | Owner |
+|---|---|---|---|
+| A1 | Checklist compiler + visit state + validation | `kit check` covers the example checklist and a second made-up one | |
+| A2 | Photo reading + slot sorting | the 48 provided photos land in plausible slots; empty required slots listed | |
+| A3 | Conversation reading with verified quotes | transcript 1: tile type, timing and meter traps come out right | |
+| A4 | Cross-check + flags | a planted photo-vs-conversation conflict shows as conflict with both sides | |
+| A5 | Refine: correct a field, add a photo, voice note, voice correction | each updates the checklist without a full re-run | |
+| B1 | 4–6 complete test visits from the provided photos + written transcripts with planted traps | each has `expected.json` | |
+| B2 | Scoring run + results table in the app | one command prints matches, misses and wrong answers per visit | |
+| C1 | Checklist page: answers, status, evidence, flags, photo slots | works at 1280×720 and on a phone | |
+| C2 | Voice button, camera upload, correction UI | usable with one thumb | |
+| D1 | Ask organisers: hand-in route, boilerplate allowed, video limit | answers logged here | |
+| D2 | Reonic expert talk: time per checklist, second-visit rate, cabinet cost | quotes in `INTERVIEWS.md` | |
+| D3 | Deck (problem, solution, how tested, value) + demo recording | by Sat 21:25 | |
+
+Freeze Sat 21:00 · video Sat 21:25 · `/ship-check` Sat 22:05 · submit Sat 23:00.
+
+## Log
+19:00 — DECIDED — Scope is the four minimum goals plus every stretch goal that fits: photo quality, voice notes, extra text sources, ask the homeowner, any checklist — "make it all encompassing, a really good backend that takes in all edge cases, usable on phone" — Harisankar
+19:00 — DECIDED — Voice: notes and corrections are core; the copilot speaking the gaps is built as an on-demand "what's still missing?" step; realtime conversation is decided Sat 12:15 — the first two are the product, the third prevents second visits, the fourth is fragile on venue Wi-Fi — Harisankar / Devin
+19:00 — DECIDED — Code lives in a new private repo `Hari0m-git/site-visit-copilot`; the starter kit stays as remote `kit` — keeps event code out of the generic kit — Harisankar
+19:00 — DECIDED — Keep the kit stack (FastAPI + one plain HTML/JS page), one responsive app, local demo — fastest route to a demo that runs — Harisankar
+19:00 — DECIDED — OpenAI is the provider (own key): vision, speech-to-text, text-to-speech — sponsor's models, one key — Harisankar
+19:00 — ASSUMPTION — Pre-built boilerplate is allowed; not yet confirmed by the organisers — Harisankar asks (task D1)
+19:00 — ASSUMPTION — Teammates code in parallel on the same repo; names and split not yet given — Harisankar
+18:30 — DECIDED — The app is voice-first: voice is an option wherever the user gives input — Reonic slide 5: "make it as easy to use as possible. → Be voice-based." — Harisankar
+18:30 — DECIDED — CONTEXT.md §10 is the source of truth for deliverables (working demo + recording, code + README, pitch deck); deadline Sat 12 Dec 23:59 — slides and CONTEXT.md disagreed — Harisankar
+18:30 — ASSUMPTION — Photos arrive with no labels or meaningful file names; the pipeline must classify every photo itself — the 48 provided files are named `Gemini_Generated_Image_<id>` — Harisankar
