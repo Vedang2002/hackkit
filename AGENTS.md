@@ -26,6 +26,16 @@ Only the product lead edits `docs/*.md` directly; everyone else uses `/log` so t
 - UI: `app/static/index.html` (vanilla JS + plain CSS, no build step). Replace freely, keep the `/api/*` contracts.
 - Deploy: push to `main` → Render auto-deploys (`render.yaml`). `main` must always run.
 
+## The site-visit pipeline (what this event's product is)
+- Flow: `app/pipeline.py`. Steps: compile checklist → read each photo → sort photos into slots → photo facts per field → who is speaking → read each text source per checklist segment → cross-check → flags. `run(visit_id)` is idempotent and only sends new photos or new sources to a model.
+- `app/checklist.py` compiles ANY checklist JSON (format: `checklist.types.ts`) into fields with short aliases (F01, option numbers, S01 for photo slots). Never hardcode an item id, option or slot title in Python.
+- `app/visits.py`: one JSON document per visit in SQLite; change it only inside `with visits.edit(vid) as st:` and never call a model inside that block.
+- Prompts: `app/prompts/*.md`. Domain rules (meter cabinet, asbestos, main fuse…): `app/knowledge/domain.md`, not Python.
+- Model calls go through `llm.json_call` (one JSON object out) and `llm.transcribe`. Code checks everything a model returns: options must exist, quotes must be found in the source, photo-vs-conversation disagreements always stay a conflict.
+- Statuses are the brief's: `filled`, `missing`, `conflict`, `needs_human`. A human answer has `source: "human"` and is never overwritten.
+- Page: `app/static/index.html`, reads only `GET /api/visits/{id}`. Offline test with a scripted model: `scripts/test_pipeline.py` (part of `kit check`). Extend it with every new behaviour.
+- The kit's generic agent loop (`app/agent.py`, `app/tools.py`, `/api/runs`) is not on the demo path.
+
 ## Rules for code
 - Nothing challenge-specific hardcoded in Python: no part numbers, names, quantities. Read them from data at runtime. Judges check this.
 - Models read and decide; code counts. Arithmetic, totals, dates are computed in Python, never by the model.

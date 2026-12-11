@@ -58,6 +58,9 @@ Format: `HH:MM — DECIDED / NOT DOING / ASSUMPTION — what — why — who`
 Freeze Sat 21:00 · video Sat 21:25 · `/ship-check` Sat 22:05 · submit Sat 23:00.
 
 ## Log
+19:20 — DECIDED — Development and test runs use the small model (`gpt-5-mini` for both MODEL and MODEL_FAST by default) — about 75 in credits; a larger model only if the test visits show the small one failing — Harisankar
+19:20 — DECIDED — What the consultant says by voice changes fields directly (one small call) and is recorded as "Corrected by voice"; anything else is kept as a voice note and read by the normal steps — a correction must feel instant — Devin
+19:20 — DECIDED — A photo that disagrees with a statement on a choice field is always shown as a conflict, even if the model would resolve it — the brief's own example does this, and "a photo can also be misleading" — Devin
 19:00 — DECIDED — Scope is the four minimum goals plus every stretch goal that fits: photo quality, voice notes, extra text sources, ask the homeowner, any checklist — "make it all encompassing, a really good backend that takes in all edge cases, usable on phone" — Harisankar
 19:00 — DECIDED — Voice: notes and corrections are core; the copilot speaking the gaps is built as an on-demand "what's still missing?" step; realtime conversation is decided Sat 12:15 — the first two are the product, the third prevents second visits, the fourth is fragile on venue Wi-Fi — Harisankar / Devin
 19:00 — DECIDED — Code lives in a new private repo `Hari0m-git/site-visit-copilot`; the starter kit stays as remote `kit` — keeps event code out of the generic kit — Harisankar

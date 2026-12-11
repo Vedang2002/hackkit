@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import agent, config, ingest, store, tools
+from . import agent, config, ingest, llm, store, tools
 
 STATIC = Path(__file__).parent / "static"
 
@@ -311,3 +311,34 @@ def visit_trace(vid: str):
     ids = (_visit(vid).get("runs") or [])[-20:][::-1]
     runs = [r for i in ids for r in store.q("SELECT * FROM runs WHERE id=?", (i,))]
     return [{**r, "steps": store.q("SELECT ts, kind, name, payload FROM steps WHERE run_id=? ORDER BY id", (r["id"],))} for r in runs]
+
+
+class SayIn(BaseModel):
+    text: str
+
+
+def _heard(vid: str, text: str) -> dict:
+    if not text.strip():
+        raise HTTPException(400, "nothing was said")
+    out = pipeline.hear(vid, text.strip())
+    if out["kept_as_note"]:
+        _start(vid, "voice note")
+    return out
+
+
+@app.post("/api/visits/{vid}/voice")
+async def visit_voice(vid: str, request: Request):
+    """Body = a short recording. It is transcribed, then treated as a correction or a note."""
+    _visit(vid)
+    try:
+        text = llm.transcribe(await request.body(), request.headers.get("content-type") or "audio/webm")
+    except Exception as e:
+        raise HTTPException(502, f"could not transcribe: {e}")
+    return _heard(vid, text)
+
+
+@app.post("/api/visits/{vid}/say")
+def visit_say(vid: str, body: SayIn):
+    """The same as /voice, for typed input."""
+    _visit(vid)
+    return _heard(vid, body.text)

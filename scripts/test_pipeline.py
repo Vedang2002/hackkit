@@ -12,7 +12,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
-tmp = Path(tempfile.mkdtemp())
+tmp = Path(os.environ.get("TEST_DIR") or tempfile.mkdtemp())  # TEST_DIR keeps the result, e.g. to look at it in the page
 os.environ.update({"DB_PATH": str(tmp / "t.db"), "DATA_DIR": str(tmp / "data"), "VISITS_DIR": str(tmp / "visits"),
                    "PIPELINE_WORKERS": "1"})
 
@@ -73,6 +73,10 @@ def fake(system, user, images=None, model=None, max_tokens=0, meta=None):
         calls["flags"] += 1
         return {"flags": [{"level": "low", "text": "Tank is small."}, {"level": "high", "text": "Old meter cabinet: replacement likely.",
                                                                     "photos": ["P01"], "fields": ["F16"]}]}
+    if system.startswith("The consultant is on site"):
+        if "beaver" in user.split("Fields:")[0]:
+            return {"changes": [{"field": "F13", "value": ["1"]}, {"field": "F02", "value": ["5"]}], "keep_as_note": False}
+        return {"changes": [], "keep_as_note": False}
     raise AssertionError("unexpected prompt: " + system[:60])
 
 
@@ -158,6 +162,12 @@ try:
     raise AssertionError("an option that does not exist must be refused")
 except ValueError:
     pass
+got = pipeline.hear(vid, "Correction, the tiles are beaver tail.")                     # voice correction: one call, no re-run
+st = visits.load(vid)
+assert got["reply"] == "Updated Tile type: Beaver tail." and not got["kept_as_note"], got
+assert it("F13")["source"] == "human" and "beaver tail" in it("F13")["evidence"][0]["note"]
+assert pipeline.hear(vid, "The garden gate is locked on Sundays.")["kept_as_note"]       # anything else is kept as a note
+assert visits.load(vid)["sources"][-1]["kind"] == "voice_note" and not visits.load(vid)["sources"][-1]["read"]
 print("refine OK:", st["counts"])
 
 # --- any checklist: show / hide conditions from checklist.types.ts ------------------------------------------
@@ -194,5 +204,5 @@ with TestClient(app) as c:
     assert c.put(f"/api/visits/{vid}/items/{A['F02']}", json={"value": "Yes"}).status_code == 200
     assert c.put(f"/api/visits/{vid}/items/{A['F02']}", json={"value": "Maybe"}).status_code == 400
     assert c.get(f"/api/visits/{vid}").json()["items"][A["F02"]]["display"] == "Yes"
-    assert len(c.get(f"/api/visits/{vid}/trace").json()) == 2 and c.get("/api/visits/nope").status_code == 404
+    assert len(c.get(f"/api/visits/{vid}/trace").json()) == 4 and c.get("/api/visits/nope").status_code == 404
 print("visit API OK")

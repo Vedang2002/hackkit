@@ -541,3 +541,35 @@ def pin_photo(vid: str, photo_id: str, slot_ids: list | None) -> None:
             st.setdefault("pins", {})[photo_id] = [s for s in slot_ids if s in known]
     sort_photos(vid)
     finalise(vid)
+
+
+# ------------------------------------------------------------------ voice: a correction or a note
+def hear(vid: str, text: str, run_id: int | None = None) -> dict:
+    """What the consultant said on site. Clear statements change fields at once (one small call); anything
+    else about the home is kept as a voice note and read by the normal pipeline. Returns what happened."""
+    st = visits.load(vid)
+    comp = cl.compile_checklist(st["checklist"])
+    fields = [f for g in cl.groups(comp) for f in g if f["id"] not in (st.get("hidden") or [])]
+    now = "\n".join(f'{cl.describe(f)}\n    now: {json.dumps((st["items"].get(f["id"]) or {}).get("display") or "")}' for f in fields)
+    meta, changed = {}, []
+    try:
+        data = llm.json_call(_prompt("voice"), f"Said: {json.dumps(text)}\n\nFields:\n{now}\n\nReply as JSON.",
+                             model=config.MODEL_FAST, max_tokens=700, meta=meta)
+    except Exception as e:  # if the router fails, nothing is lost: the words are kept as a note
+        data, meta["error"] = {"keep_as_note": True}, f"{type(e).__name__}: {e}"
+    for c in data.get("changes") or []:
+        f = comp["by_alias"].get(str(c.get("field", "")).strip().upper()) if isinstance(c, dict) else None
+        if f and f["type"] != "Image" and cl.clean_value(f, c.get("value")) is not None:
+            set_item(vid, f["id"], c.get("value"), said=text)
+            changed.append({"field": f["id"], "title": f["title"], "display": cl.display(f, cl.clean_value(f, c.get("value")))})
+    note = bool(data.get("keep_as_note")) or not changed
+    if note:
+        visits.add_source(vid, "voice_note", "Voice note", [{"speaker": "Consultant", "text": text}])
+    if run_id is None:
+        run_id = store.new_run(f'Voice input for "{st["name"]}"', "voice", role="pipeline")
+        with visits.edit(vid) as s:
+            s.setdefault("runs", []).append(run_id)
+        store.log_step(run_id, "voice", "heard", {"said": text, "changed": [c["title"] for c in changed], "kept_as_note": note, **meta})
+        store.end_run(run_id, "done", f"{len(changed)} field(s) changed")
+    reply = ("Updated " + "; ".join(f'{c["title"]}: {c["display"]}' for c in changed) + ".") if changed else "Noted. Reading it now."
+    return {"text": text, "changed": changed, "kept_as_note": note, "reply": reply}

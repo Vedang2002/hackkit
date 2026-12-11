@@ -219,3 +219,14 @@ def json_call(system: str, user: str, images: list | None = None, model: str | N
     if meta is not None:
         meta.update(model=model, input_tokens=tin, output_tokens=tout, seconds=round(time.time() - t0, 1))
     return data
+
+
+def transcribe(audio: bytes, mime: str = "audio/webm") -> str:
+    """Speech to text for voice notes and voice corrections."""
+    if config.DRY_RUN or config.PROVIDER != "openai":
+        raise RuntimeError("Speech-to-text needs OPENAI_API_KEY (LLM_PROVIDER=openai).")
+    _check_budget()
+    ext = {"audio/webm": "webm", "audio/mp4": "m4a", "audio/mpeg": "mp3", "audio/wav": "wav", "audio/ogg": "ogg",
+           "audio/x-m4a": "m4a"}.get(mime.split(";")[0].strip(), "webm")
+    r = _client.audio.transcriptions.create(model=config.STT_MODEL, file=(f"note.{ext}", audio, mime.split(";")[0]))
+    return (getattr(r, "text", "") or "").strip()
