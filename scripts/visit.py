@@ -15,21 +15,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from app import config, lab, llm, store  # noqa: E402
 from app.checklist import default_checklist  # noqa: E402
-from app.pipeline import photos as photo_steps, reconcile, transcript  # noqa: E402
-
-
-def run_visit(cl, segments, paths):
-    ext = {"answers": [], "roles": {}}
-    if segments:
-        ext = transcript.extract_v3(cl, segments)
-    with llm.span("S5 verify answers (Python)") as s:
-        state, dropped = reconcile.verify_answers(cl, ext["answers"], segments)
-        s.update(output={"dropped": len(dropped)})
-    photos = photo_steps.process(cl, paths) if paths else []
-    with llm.span("S6 merge photos (Python)") as s:
-        state, flags = reconcile.merge_photos(cl, state, photos)
-        s.update(output={"flags": len(flags), "conflicts": [k for k, v in state.items() if v["status"] == "conflict"]})
-    return state, flags, photos, dropped
+from app.visits import run_pipeline  # noqa: E402
 
 
 def main():
@@ -48,12 +34,13 @@ def main():
     t0 = time.time()
     with llm.span(f"visit {v['name']}", as_type="chain", input={"visit": v["name"], "photos": len(paths)},
                   session_id=f"visit-{v['name']}", tags=["visit"]) as root:
-        state, flags, photos, dropped = run_visit(cl, segments, paths)
-        root.update(output={"flags": len(flags)})
+        res = run_pipeline(cl, segments, paths)
+        state, flags, photos, dropped, g = res["state"], res["flags"], res["photos"], res["dropped"], res["gate"]
+        root.update(output={"flags": len(flags), "gate": g["say"]})
         url = llm.current_trace_url()
     llm.flush()
     out = {"name": v["name"], "model": config.MODEL, "seconds": round(time.time() - t0, 1), "trace": url,
-           "state": state, "flags": flags, "photos": photos, "dropped": dropped,
+           "state": state, "flags": flags, "gate": g, "needs": res["needs"], "photos": photos, "dropped": dropped,
            "reonic": cl.to_reonic(state)}
     if v.get("key"):
         key = json.loads((config.DATA_DIR / v["key"]).read_text(encoding="utf-8"))["items"]
@@ -70,6 +57,9 @@ def main():
             print(f"  {s['status']:11s} {cl.by_id[k].title[:45]:45s} {s['note'][:110]}")
     for f in flags:
         print(f"  [{f['severity'][0].upper()}] {f['kind']:14s} {(f.get('file') or '')[23:29]} {f['text'][:120]}")
+    print(f"GATE safe_to_leave={g['safe_to_leave']} blocking={g['blocking']}")
+    for t in g["todo"][:12]:
+        print(f"  {t['rank']:2d}. [{t['kind']}] {t['ask'][:110]}")
     if "score" in out:
         print("score vs transcript key:", out["score"])
 

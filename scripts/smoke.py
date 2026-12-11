@@ -12,6 +12,16 @@ os.environ.update({"ANTHROPIC_API_KEY": "", "DB_PATH": str(tmp / "t.db"), "DATA_
 (tmp / "data").mkdir()
 (tmp / "data" / "orders.csv").write_text("id,qty\n1,8000\n")
 
+# a tiny checklist in Reonic's format (one question, one photo slot) for the visit endpoints
+import json as _json  # noqa: E402
+(tmp / "data" / "checklist" / "examples").mkdir(parents=True)
+(tmp / "data" / "checklist" / "examples" / "c.json").write_text(_json.dumps({"type": "checklist", "blocks": [{
+    "name": "B", "segments": [{"name": "S", "items": [
+        {"id": "q1", "type": "Radio", "title": "Tile type", "description": "", "required": True,
+         "parts": [{"id": "p1", "text": "Pantile"}, {"id": "p2", "text": "Other"}]},
+        {"id": "i1", "type": "Image", "title": "Roof photo", "description": "",
+         "parts": [{"id": "s1", "title": "Roof", "description": "", "maxAttachments": 2, "required": True}]}]}]}]}))
+
 from fastapi.testclient import TestClient  # noqa: E402
 
 import app.config as config  # noqa: E402
@@ -46,6 +56,22 @@ with TestClient(app) as c:
     assert kids and kids[0]["role"] == "analyst" and kids[0]["status"] == "done", kids
     assert c.post("/api/runs", json={"goal": "x", "role": "nope"}).status_code == 400
     assert c.get("/").status_code == 200
+    # site visit endpoints (no model: empty visit, photo-needs mocked)
+    import app.visits as visits  # noqa: E402
+    visits.gate_step.photo_needs = lambda cl, state: {}
+    vid = c.post("/api/visits", json={"name": "smoke"}).json()["id"]
+    assert c.post(f"/api/visits/{vid}/transcript", json={"segments": []}).json()["segments"] == 0
+    assert c.post(f"/api/visits/{vid}/transcript", json={"nope": 1}).status_code == 400
+    r = c.post(f"/api/visits/{vid}/run").json()
+    assert r["gate"]["safe_to_leave"] is False and r["gate"]["todo"][0]["kind"] == "photo", r["gate"]
+    cl_view = c.get(f"/api/visits/{vid}/checklist").json()
+    assert cl_view["blocks"][0]["segments"][0]["items"][0]["status"] == "missing"
+    fixed = c.patch(f"/api/visits/{vid}/items/q1", json={"parts": ["p1"], "reason": "seen on site"}).json()
+    assert fixed["item"]["locked"] and fixed["item"]["parts"] == ["p1"], fixed
+    assert c.get(f"/api/visits/{vid}/export").json()["blocks"][0]["segments"][0]["items"][0]["answer"] == {"selectedPartIds": ["p1"]}
+    assert isinstance(c.get(f"/api/visits/{vid}/flags").json(), list)
+    assert c.get("/api/visits/nope-x/gate").status_code == 404
+    print("visit endpoints OK")
     print("smoke OK:", c.get("/api/summary").json()["tool_calls"], "tool calls")
 
 # --- real agent loop with a scripted fake model (covers the non-dry-run path) ---------

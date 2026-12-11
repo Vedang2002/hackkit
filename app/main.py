@@ -4,13 +4,13 @@ import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import agent, config, ingest, store, tools
+from . import agent, config, ingest, store, tools, visits
 
 STATIC = Path(__file__).parent / "static"
 
@@ -148,6 +148,117 @@ def summary():
 
 
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
+
+# ---------------------------------------------------------------- site visits (the copilot)
+def _visit(fn, *a):
+    try:
+        return fn(*a)
+    except KeyError as e:
+        raise HTTPException(404, f"not found: {e}")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+class VisitIn(BaseModel):
+    name: str = ""
+
+
+class ItemIn(BaseModel):
+    parts: list[str] = []
+    text: str = ""
+    reason: str = ""
+    status: str = "filled"
+    unlock: bool = False
+
+
+@app.post("/api/visits")
+def create_visit(body: VisitIn):
+    return visits.create(body.name)
+
+
+@app.get("/api/visits")
+def list_visits():
+    return visits.list_all()
+
+
+@app.get("/api/visits/{vid}")
+def get_visit(vid: str):
+    return _visit(visits.get, vid)
+
+
+@app.post("/api/visits/{vid}/photos")
+async def upload_photos(vid: str, files: list[UploadFile] = File(...)):
+    _visit(visits.get, vid)
+    return {"saved": [_visit(visits.add_photo, vid, f.filename, await f.read()) for f in files]}
+
+
+@app.get("/api/visits/{vid}/photos/{name}")
+def get_photo(vid: str, name: str):
+    return FileResponse(_visit(visits.photo_path, vid, name))
+
+
+@app.post("/api/visits/{vid}/transcript")
+def upload_transcript(vid: str, doc: dict):
+    _visit(visits.get, vid)
+    return {"segments": _visit(visits.set_transcript, vid, doc)}
+
+
+@app.post("/api/visits/{vid}/voice")
+async def upload_voice(vid: str, file: UploadFile = File(...)):
+    import tempfile
+    _visit(visits.get, vid)
+    suffix = Path(file.filename or "note.webm").suffix or ".webm"
+    with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
+        tmp.write(await file.read())
+    try:
+        return {"segments": visits.add_voice(vid, Path(tmp.name))}
+    finally:
+        Path(tmp.name).unlink(missing_ok=True)
+
+
+@app.post("/api/visits/{vid}/run")
+def run_visit(vid: str):
+    res = _visit(visits.run, vid)
+    return {k: res[k] for k in ("visit", "run_id", "seconds", "counts", "gate", "trace")}
+
+
+@app.get("/api/visits/{vid}/checklist")
+def visit_checklist(vid: str):
+    return _visit(visits.checklist_view, vid)
+
+
+@app.patch("/api/visits/{vid}/items/{item_id}")
+def correct_item(vid: str, item_id: str, body: ItemIn):
+    res = _visit(visits.correct, vid, item_id, body.model_dump())
+    return {"item": res["state"].get(item_id), "gate": res["gate"], "counts": res["counts"]}
+
+
+@app.get("/api/visits/{vid}/gate")
+def visit_gate(vid: str):
+    return _visit(visits.result, vid)["gate"]
+
+
+@app.get("/api/visits/{vid}/flags")
+def visit_flags(vid: str):
+    return _visit(visits.result, vid)["flags"]
+
+
+@app.get("/api/visits/{vid}/export")
+def visit_export(vid: str):
+    return _visit(visits.export, vid)
+
+
+@app.get("/api/lab/results")
+def lab_results():
+    out = []
+    for p in sorted((config.DATA_DIR / "lab" / "results").glob("*.json")):
+        r = json.loads(p.read_text(encoding="utf-8"))
+        if "transcripts" in r:
+            out.append({"name": r.get("name", p.stem), "model": r.get("model"), "variant": r.get("variant"),
+                        "transcripts": {n: {k: v for k, v in t.items() if k in ("n", "counts", "accuracy", "invented", "seconds", "trace")}
+                                        for n, t in r["transcripts"].items()}})
+    return out
 
 
 @app.get("/")

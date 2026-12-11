@@ -13,3 +13,4 @@ pandas==2.3.3  # 3.x is blocked by Windows Smart App Control (unsigned new DLLs)
 scipy==1.18.1
 scikit-learn==1.9.1
 langfuse>=3.0.0
+python-multipart>=0.0.9
