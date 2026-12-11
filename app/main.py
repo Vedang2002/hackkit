@@ -217,6 +217,12 @@ async def upload_voice(vid: str, file: UploadFile = File(...)):
         Path(tmp.name).unlink(missing_ok=True)
 
 
+@app.post("/api/visits/{vid}/checklist")
+def upload_checklist(vid: str, doc: dict):
+    _visit(visits.get, vid)
+    return _visit(visits.set_checklist, vid, doc)
+
+
 @app.post("/api/visits/{vid}/run")
 def run_visit(vid: str):
     res = _visit(visits.run, vid)

@@ -138,10 +138,27 @@ def apply_locks(cl: Checklist, state: dict, locks: dict) -> dict:
     return state
 
 
+def checklist_for(vid: str) -> Checklist:
+    """The visit's own checklist template if one was uploaded, else the default one."""
+    own = _dir(vid) / "checklist.json"
+    return Checklist.load(own) if own.exists() else default_checklist()
+
+
+def set_checklist(vid: str, doc: dict) -> dict:
+    """Use a different checklist template for this visit (Reonic format). Validated by parsing it."""
+    cl = Checklist(doc, "upload")
+    if not cl.items:
+        raise ValueError("checklist has no fillable items")
+    _write(_dir(vid) / "checklist.json", doc)
+    (_dir(vid) / "result.json").unlink(missing_ok=True)
+    (_dir(vid) / "locks.json").unlink(missing_ok=True)
+    return {"items": len(cl.items), "photo_slots": len(cl.slots()), "signatures": len(cl.signatures)}
+
+
 def run(vid: str) -> dict:
     d = _dir(vid)
     meta = get(vid)
-    cl = default_checklist()
+    cl = checklist_for(vid)
     segments = _read(d / "transcript.json", {"segments": []})["segments"]
     paths = sorted((d / "photos" / p for p in meta["photos"]), key=lambda p: p.stat().st_mtime)   # upload order
     locks = _read(d / "locks.json", {})
@@ -183,7 +200,7 @@ def result(vid: str) -> dict:
 
 def checklist_view(vid: str) -> dict:
     """The checklist tree with each item's value, status, confidence, evidence, note, history."""
-    cl = default_checklist()
+    cl = checklist_for(vid)
     state = result(vid)["state"]
     blocks = []
     for b in cl.raw["blocks"]:
@@ -210,7 +227,7 @@ def checklist_view(vid: str) -> dict:
 
 def correct(vid: str, item_id: str, body: dict) -> dict:
     """Planner fixes one field. Stored as a lock, then the visit is re-run (cached, so only cheap Python + S7)."""
-    cl = default_checklist()
+    cl = checklist_for(vid)
     item = cl.by_id.get(item_id)
     if not item:
         raise KeyError(item_id)
@@ -227,7 +244,7 @@ def correct(vid: str, item_id: str, body: dict) -> dict:
 
 
 def export(vid: str) -> dict:
-    return default_checklist().to_reonic(result(vid)["state"])
+    return checklist_for(vid).to_reonic(result(vid)["state"])
 
 
 def say_audio(vid: str) -> Path:
