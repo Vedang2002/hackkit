@@ -7,6 +7,7 @@ Outcomes per item (Image slots are scored separately, once photos are in):
   invented     filled something the visit does not settle (Reonic's "flag, don't invent")
   overconfident  filled where a human should decide
 """
+import json
 import re
 from collections import Counter
 
@@ -90,3 +91,42 @@ def calibration(cl: Checklist, runs: list[tuple[dict, dict]]) -> dict:
     rows = [{"bucket": b, "n": len(buckets[b]), "correct": sum(buckets[b]),
              "accuracy": round(sum(buckets[b]) / len(buckets[b]), 3)} for b in order if b in buckets]
     return {"answered": rows, "handed_to_human": handed, "handoff_justified": handed_real}
+
+
+# ---------------------------------------------------------------- Freetext content: model judges, Python counts
+JUDGE_SYSTEM = """You grade free-text answers of a site-visit checklist against an answer key written by a human.
+For each pair: "correct" if the answer states the key's main facts (numbers, names, places) without contradicting
+it (extra true detail is fine, wording does not matter); "partial" if it gets some key facts but misses or blurs an
+important one; "wrong" if it contradicts the key or is about something else. reason: one short sentence."""
+
+JUDGE_SCHEMA = {"type": "object", "additionalProperties": False, "required": ["grades"],
+                "properties": {"grades": {"type": "array", "items": {
+                    "type": "object", "additionalProperties": False, "required": ["n", "grade", "reason"],
+                    "properties": {"n": {"type": "integer"}, "grade": {"type": "string", "enum": ["correct", "partial", "wrong"]},
+                                   "reason": {"type": "string"}}}}}}
+
+
+def judge_freetext(cl: Checklist, state: dict, key: dict) -> dict:
+    """Content check for Freetext answers the key expects filled and we filled. One judge call per visit."""
+    from . import llm
+    pairs = []
+    for item in cl.items:
+        if item.type != "Freetext" or item.id not in key or key[item.id]["status"] != "filled":
+            continue
+        got = (state.get(item.id, {}).get("text") or "").strip()
+        if got and re.search(r"redacted|^\[?given\]?", key[item.id]["value_text"], re.I):
+            continue   # the key only records that a (private) value was given: presence is all we can check
+        if got and state.get(item.id, {}).get("status") == "filled":
+            pairs.append({"n": len(pairs), "question": item.title, "key": key[item.id]["value_text"], "answer": got,
+                          "item_id": item.id})
+    if not pairs:
+        return {"n": 0, "correct": 0, "partial": 0, "wrong": 0, "score": None, "rows": []}
+    out = llm.json_call("judge-freetext", JUDGE_SYSTEM,
+                        json.dumps([{k: p[k] for k in ("n", "question", "key", "answer")} for p in pairs], ensure_ascii=False),
+                        JUDGE_SCHEMA, max_tokens=4000)
+    grades = {g["n"]: g for g in out["grades"]}
+    rows = [{**p, "grade": grades.get(p["n"], {}).get("grade", "wrong"), "reason": grades.get(p["n"], {}).get("reason", "")}
+            for p in pairs]
+    c = Counter(r["grade"] for r in rows)
+    return {"n": len(rows), "correct": c["correct"], "partial": c["partial"], "wrong": c["wrong"],
+            "score": round((c["correct"] + 0.5 * c["partial"]) / len(rows), 3), "rows": rows}

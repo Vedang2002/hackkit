@@ -54,6 +54,7 @@ VERSIONS = {
     "v2": ("v2-typed-claims", v2, "Typed claims per block, Python ranks them. Lost: 87%, invented 10."),
     "v3": ("v3-section-answers", v3, "Answer + typed history per block, Python verifies every quote."),
     "v4": ("v4-split-fast", v4, "v3 split into ~4-item calls + fast model for speaker roles: same accuracy, ~2x faster."),
+    "v5": ("v5-complete-notes", v4, "v4 + prompt: keep every stated fact in open notes fields (judge found facts dropped)."),
 }
 
 
@@ -76,7 +77,10 @@ def run(version):
         t0 = time.time()
         state = fn(_segments(n))
         sc = lab.score(CL, state, _key(n))
+        ft = lab.judge_freetext(CL, state, _key(n))
         return {"score": {k: sc[k] for k in ("accuracy", "choice_accuracy", "invented", "counts")},
+                "freetext": {k: ft[k] for k in ("n", "correct", "partial", "wrong", "score")},
+                "freetext_misses": [f"{r['grade']}: {r['question']}: {r['reason']}" for r in ft["rows"] if r["grade"] != "correct"],
                 "seconds": round(time.time() - t0, 1),
                 "misses": [f"{r['outcome']}: {r['title']} (expected {r['expected']['value']}, got {r['got']['value']})"
                            for r in sc["rows"] if r["outcome"] != "correct"]}
@@ -88,11 +92,15 @@ def run(version):
         return Evaluation(name="invented", value=output["score"]["invented"],
                           comment="answers filled where the visit does not settle them (Reonic: flag, don't invent)")
 
+    def freetext(*, output, **kw):
+        return Evaluation(name="freetext_content", value=output["freetext"]["score"] or 0,
+                          comment="LLM-as-judge vs answer key (correct=1, partial=0.5): " + "; ".join(output["freetext_misses"])[:450])
+
     def avg(*, item_results, **kw):
         acc = [r.evaluations[0].value for r in item_results if r.evaluations]
         return Evaluation(name="avg_accuracy", value=round(sum(acc) / len(acc), 3) if acc else 0)
 
-    res = llm.lf_experiment(DATASET, name, task, [accuracy, invented], [avg], description=desc,
+    res = llm.lf_experiment(DATASET, name, task, [accuracy, invented, freetext], [avg], description=desc,
                             metadata={"model": config.MODEL, "fast_model": config.MODEL_FAST})
     print(res.format() if hasattr(res, "format") else res)
 

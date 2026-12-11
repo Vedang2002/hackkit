@@ -128,8 +128,11 @@ talk about other houses and other people, and the consultant makes suggestions t
 
 For EVERY item in the section return one answer:
 - part_ids: the chosen option id(s) for Radio/Checkbox (Radio: at most one). Empty if not settled.
-- text: for Freetext the answer itself (numbers with units, short). If the value was not actually given
-  (e.g. "will send it later"), leave text empty.
+- text: for Freetext the answer itself (numbers with units). If the value was not actually given
+  (e.g. "will send it later"), leave text empty. For open "more information / anything else / other wishes" fields
+  the planner was not there: keep EVERY relevant fact said about that topic (ages, years, sizes, quantities, brands,
+  who lives there, what exists today vs what is proposed, constraints) as a compact list separated by "; ". Do not
+  drop facts to be short.
 - status: filled (the conversation settles it, explicitly or clearly from context), missing (not settled / not
   discussed / only knowable from photos or documents), needs_human (evidence is only a guess or hearsay, or two
   options are both true and the item allows only one), conflict (two credible statements disagree and nothing resolves it).
