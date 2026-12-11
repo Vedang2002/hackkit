@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS files (path TEXT PRIMARY KEY, sha TEXT, size INTEGER,
   updated TEXT);
 CREATE TABLE IF NOT EXISTS drops (id INTEGER PRIMARY KEY, ts TEXT, path TEXT, change TEXT);
 CREATE TABLE IF NOT EXISTS plans (id INTEGER PRIMARY KEY, run_id INTEGER, ts TEXT, payload TEXT);
+CREATE TABLE IF NOT EXISTS visits (id TEXT PRIMARY KEY, name TEXT, created TEXT, updated TEXT, version INTEGER,
+  state TEXT);
 CREATE TABLE IF NOT EXISTS usage (day TEXT PRIMARY KEY, input_tokens INTEGER, output_tokens INTEGER,
   calls INTEGER);
 """
@@ -31,7 +33,7 @@ def now() -> str:
 
 
 def _conn() -> sqlite3.Connection:
-    c = sqlite3.connect(config.DB_PATH, check_same_thread=False)
+    c = sqlite3.connect(config.DB_PATH, check_same_thread=False, timeout=60)
     c.row_factory = sqlite3.Row
     return c
 

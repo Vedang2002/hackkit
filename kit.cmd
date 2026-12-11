@@ -29,7 +29,8 @@ exit /b %errorlevel%
 
 :check
 %PY% -m compileall -q app || exit /b 1
-%PY% scripts\smoke.py
+%PY% scripts\smoke.py || exit /b 1
+%PY% scripts\test_pipeline.py
 exit /b %errorlevel%
 
 :live

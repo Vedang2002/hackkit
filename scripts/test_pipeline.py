@@ -1,0 +1,198 @@
+"""Offline test of the site-visit pipeline with a scripted model: no API key, no network. `kit check` runs it.
+
+It plants the traps the real data contains: a changed answer, a photo that contradicts the homeowner, a question
+that was never answered, a quote that is not in the transcript, a played-back video, a photo that fits no slot.
+"""
+import io
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+tmp = Path(tempfile.mkdtemp())
+os.environ.update({"DB_PATH": str(tmp / "t.db"), "DATA_DIR": str(tmp / "data"), "VISITS_DIR": str(tmp / "visits"),
+                   "PIPELINE_WORKERS": "1"})
+
+from PIL import Image  # noqa: E402
+
+from app import checklist as cl  # noqa: E402
+from app import config, llm, pipeline, store, visits  # noqa: E402
+
+config.DRY_RUN = False
+store.init()
+calls = {"photo": 0, "roles": 0, "conversation": 0, "photo_facts": 0, "referee": 0, "flags": 0}
+
+PHOTOS = [
+    {"subject": "open meter cabinet, old", "slots": [{"slot": "S05", "confidence": 0.9, "why": "open cabinet"}],
+     "observations": ["screw-in fuses on a wooden board"], "risks": [{"level": "high", "text": "old cabinet"}],
+     "hidden": ["main fuse rating: cover closed"], "usable": True},
+    {"subject": "boiler with tank", "slots": [{"slot": "S07", "confidence": 0.8, "why": "heating system"}],
+     "observations": ["hot water tank next to the boiler"], "quality_issues": ["too dark"], "usable": False},
+    {"subject": "a cat", "slots": [{"slot": "S99", "confidence": 0.9, "why": "?"}, {"slot": "S02", "confidence": 0.2, "why": "?"}],
+     "observations": ["a cat on a sofa"], "usable": True},
+    {"subject": "roof tile close-up", "slots": [{"slot": "S04", "confidence": 0.9, "why": "tile"}], "observations": ["concrete pan tile"]},
+]
+TALK = {  # field -> answer, given only when that field is in the group being asked about
+    "F03": {"value": ["3"], "basis": "corrected", "confidence": 0.9, "evidence": [{"segment": 2, "quote": "four to six months from now"}],
+            "superseded": [{"segment": 1, "quote": "As soon as possible", "why": "changed later"}]},
+    "F18": {"value": ["2"], "basis": "stated", "confidence": 0.7, "evidence": [{"segment": 3, "quote": "small heater under the sink"}]},
+    "F31": {"value": None, "evidence": [{"segment": 5, "quote": "I'll send you the form"}], "note": "Date of birth is still open."},
+    "F01": {"value": ["4"], "confidence": 0.9, "evidence": [{"segment": 40, "quote": "ten kilowatt peak please"}]},  # not in the source
+    "F04": {"value": ["1"], "confidence": 0.8, "evidence": [{"segment": 2, "quote": "would you want it done"}]},     # wrong line cited
+    "F13": {"value": ["9"], "confidence": 0.9, "evidence": [{"segment": 3, "quote": "small heater"}]},              # no such option
+}
+
+
+def fake(system, user, images=None, model=None, max_tokens=0, meta=None):
+    if system.startswith("You look at one photo"):
+        calls["photo"] += 1
+        return PHOTOS[calls["photo"] - 1]
+    if system.startswith("You get a conversation"):
+        calls["roles"] += 1
+        return {"speakers": {"Speaker 1": {"role": "consultant"}, "Speaker 2": {"role": "homeowner"}, "Speaker 3": {"role": "media"}}}
+    if system.startswith("You fill fields of an installer's site-visit checklist from one text source"):
+        calls["conversation"] += 1
+        fields = user.split("Fields to fill from this source:")[1]
+        if 'voice note' in user.split("\n")[0]:
+            return {"answers": [{"field": "F13", "value": ["4"], "confidence": 0.9, "evidence": [{"segment": 0, "quote": "Frankfurt pan tile"}]}]
+                    if "F13 " in fields else []}
+        return {"answers": [{"field": k, **v} for k, v in TALK.items() if f"{k} " in fields] + ["junk", {"field": "F99"}]}
+    if system.startswith("You fill fields of an installer's site-visit checklist from PHOTOS"):
+        calls["photo_facts"] += 1
+        return {"answers": [{"field": "F16", "value": ["1"], "photos": ["P01"], "confidence": 0.8, "why": "screw fuses"},
+                            {"field": "F18", "value": ["1"], "photos": ["P02"], "confidence": 0.8, "why": "tank visible"},
+                            {"field": "F03", "value": ["1"], "photos": [], "confidence": 0.9},        # no photo cited
+                            {"field": "F13", "value": ["7"], "photos": ["P01"], "confidence": 0.9}]}  # no such option
+    if system.startswith("Sources of a home visit disagree"):
+        calls["referee"] += 1
+        return {"decisions": [{"field": "F18", "verdict": "resolved", "value": ["1"], "why": "Photo shows a tank; homeowner mentions a heater."}]}
+    if system.startswith("You review a filled site-visit checklist"):
+        calls["flags"] += 1
+        return {"flags": [{"level": "low", "text": "Tank is small."}, {"level": "high", "text": "Old meter cabinet: replacement likely.",
+                                                                    "photos": ["P01"], "fields": ["F16"]}]}
+    raise AssertionError("unexpected prompt: " + system[:60])
+
+
+llm.json_call = fake
+
+
+def jpeg(img):
+    buf = io.BytesIO()
+    img.convert("RGB").save(buf, "JPEG")
+    return buf.getvalue()
+
+
+checklist = json.loads((ROOT / "checklists" / "reonic_example.en.json").read_text(encoding="utf-8"))
+comp = cl.compile_checklist(checklist)
+A = {a: f["id"] for a, f in comp["by_alias"].items()}
+S = {a: s["id"] for a, (f, s) in comp["slots"].items()}
+vid = visits.create("Test visit", checklist)["id"]
+pids = [visits.add_photo(vid, jpeg(Image.effect_noise((640, 480), 90)), "a.jpg")["id"],
+        visits.add_photo(vid, jpeg(Image.new("RGB", (640, 480), (6, 6, 6))), "b.jpg")["id"],
+        visits.add_photo(vid, jpeg(Image.effect_noise((640, 480), 60)), "c.jpg")["id"]]
+try:
+    visits.add_photo(vid, b"not an image")
+    raise AssertionError("a broken upload must be rejected")
+except ValueError:
+    pass
+visits.add_source(vid, "transcript", "First appointment", [
+    {"speaker": "Speaker 1", "text": "When would you want it done?", "timeSeconds": 1},
+    {"speaker": "Speaker 2", "text": "As soon as possible.", "timeSeconds": 3},
+    {"speaker": "Speaker 2", "text": "Well, realistically four to six months from now.", "timeSeconds": 9},
+    {"speaker": "Speaker 2", "text": "We just have a small heater under the sink.", "timeSeconds": 14},
+    {"speaker": "Speaker 1", "text": "And your date of birth?", "timeSeconds": 20},
+    {"speaker": "Speaker 2", "text": "I'll send you the form.", "timeSeconds": 22},
+    {"speaker": "Speaker 3", "text": "We loved our new heat pump from day one.", "timeSeconds": 30}])
+pipeline.run(vid)
+st = visits.load(vid)
+assert st["stage"] == "done", st.get("error")
+it = lambda alias: st["items"][A[alias]]  # noqa: E731
+
+# --- photos: sorted into slots, unknown slots ignored, required slots left empty are reported -----------------
+assert it("F15")["value"] == {S["S05"]: [pids[0]]} and it("F15")["status"] == "filled", it("F15")
+assert it("F22")["value"] == {S["S07"]: [pids[1]]} and it("F22")["status"] == "missing", it("F22")
+assert "Nameplate" in it("F22")["note"]
+assert st["unsorted"] == [pids[2]], st["unsorted"]                      # the cat fits no slot
+assert "too dark" in st["photos"][pids[1]]["analysis"]["issues"]        # measured by code and said by the model
+# --- answers: evidence verified, corrections kept, nothing invented ------------------------------------------
+assert it("F16")["display"] == "Yes" and it("F16")["evidence"][0]["photo"] == pids[0]
+assert it("F03")["display"] == "In 4-6 months" and it("F03")["status"] == "filled"
+assert [e["segment"] for e in it("F03")["evidence"] if e.get("superseded")] == [1]      # "as soon as possible" was replaced
+assert it("F04")["evidence"][0]["segment"] == 0                                         # quote re-anchored to its real line
+assert it("F01")["status"] == "needs_human" and not it("F01")["evidence"]               # quote not in the transcript
+assert it("F31")["status"] == "missing" and it("F31")["evidence"][0]["quote"].startswith("I'll send")  # asked, not answered
+assert it("F13")["status"] == "missing" and it("F13")["value"] is None                  # option 7 / 9 do not exist
+assert it("F02")["status"] == "missing"                                                 # never mentioned
+# --- photo vs conversation: always a conflict for the human, whatever the referee says -----------------------
+assert it("F18")["status"] == "conflict" and len(it("F18")["alternatives"]) == 2, it("F18")
+assert {e["type"] for e in it("F18")["evidence"]} == {"photo", "transcript"}
+# --- flags, gaps, signatures --------------------------------------------------------------------------------
+kinds = [(x["level"], x["kind"]) for x in st["flags"]]
+assert kinds == [("high", "risk"), ("medium", "conflict"), ("low", "quality")], kinds   # the flag without evidence is gone
+assert A["F31"] in [g["field"] for g in st["gaps"]] and A["F22"] in [g["field"] for g in st["gaps"]]
+assert not any(f["type"] == "Signature" and f["id"] in st["items"] for f in comp["fields"])
+assert st["sources"][0]["roles"]["Speaker 3"]["role"] == "media"
+print("pipeline OK:", st["counts"])
+
+# --- the user refines: a correction sticks, a placed photo stays, only new material goes to the model ---------
+pipeline.set_item(vid, A["F18"], [comp["by_alias"]["F18"]["options"][0]["id"], "Instantaneous water heater"])
+pipeline.pin_photo(vid, pids[2], [S["S08"], "nonsense"])
+visits.add_source(vid, "voice_note", "On the roof", [{"speaker": "Consultant", "text": "The tile is a Frankfurt pan tile."}])
+visits.add_photo(vid, jpeg(Image.effect_noise((640, 480), 30)), "d.jpg")
+before = dict(calls)
+pipeline.run(vid, "refine")
+st = visits.load(vid)
+assert st["stage"] == "done", st.get("error")
+assert it("F18")["source"] == "human" and it("F18")["status"] == "filled" and len(it("F18")["value"]) == 2
+assert it("F18")["before"]["status"] == "conflict" and "conflict" not in st["counts"]
+assert it("F22")["value"][S["S08"]] == [pids[2]] and it("F22")["evidence"][-1]["note"] == "Placed by the user"
+assert it("F13")["display"] == "Frankfurt pan tile" and it("F13")["evidence"][0]["type"] == "voice_note"
+assert it("F14")["status"] == "filled"                                                  # the new tile photo found its slot
+assert calls["photo"] - before["photo"] == 1 and calls["roles"] == before["roles"]      # only the new photo was read
+assert calls["conversation"] - before["conversation"] == len(cl.groups(comp))           # only the voice note was read
+try:
+    pipeline.set_item(vid, A["F13"], "Thatch")
+    raise AssertionError("an option that does not exist must be refused")
+except ValueError:
+    pass
+print("refine OK:", st["counts"])
+
+# --- any checklist: show / hide conditions from checklist.types.ts ------------------------------------------
+cond = lambda action, filled: {"action": action, "condition": {"type": "partFilled", "filled": filled, "itemId": "q", "partId": "yes"}}  # noqa: E731
+other = cl.compile_checklist({"type": "h360Request", "blocks": [
+    {"name": "A", "segments": [{"name": "s", "items": [
+        {"id": "q", "type": "Radio", "title": "Heat pump wanted?", "required": True, "parts": [{"id": "yes", "text": "Yes"}, {"id": "no", "text": "No"}]},
+        {"id": "shown", "type": "Freetext", "title": "Which one?", "conditionalAction": cond("show", True)},
+        {"id": "gone", "type": "Freetext", "title": "Why not?", "conditionalAction": cond("hide", True)}]}]},
+    {"name": "B", "conditionalAction": cond("show", True), "segments": [{"name": "t", "items": [
+        {"id": "pic", "type": "Image", "title": "Boiler", "parts": [{"id": "p", "title": "Boiler", "required": True, "maxAttachments": 1}]},
+        {"id": "sig", "type": "Signature", "title": "Sign"}, {"id": "plan", "type": "PlannedLayout", "title": "Layout"}]}]}]})
+assert cl.hidden_fields(other, {}) == {"shown", "pic", "sig", "plan"}
+assert cl.hidden_fields(other, {"q": {"value": "yes"}}) == {"gone"}
+assert cl.hidden_fields(other, {"q": {"value": "no"}}) == {"shown", "pic", "sig", "plan"}
+assert [f["alias"] for f in other["fields"] if f["fillable"]] == ["F01", "F02", "F03", "F04"] and not other["by_id"]["plan"]["fillable"]
+assert cl.clean_value(other["by_id"]["pic"], {"p": ["a", "b"], "x": ["c"]}) == {"p": ["a"]}  # slot limit, unknown slot
+print("any-checklist OK")
+
+# --- the API the page uses ----------------------------------------------------------------------------------
+from fastapi.testclient import TestClient  # noqa: E402
+
+from app.main import app  # noqa: E402
+
+with TestClient(app) as c:
+    new = c.post("/api/visits", json={"name": "Via API"}).json()["id"]
+    assert c.post(f"/api/visits/{new}/photos?name=x.jpg", content=jpeg(Image.effect_noise((320, 240), 50))).status_code == 200
+    assert c.post(f"/api/visits/{new}/photos", content=b"nope").status_code == 400
+    assert c.post(f"/api/visits/{new}/sources", json={"kind": "voice_note", "text": "Roof pitch is 28 degrees."}).json()["segments"] == 1
+    got = c.get(f"/api/visits/{vid}").json()
+    assert len(got["fields"]) == 76 and "candidates" not in got and "checklist" not in got
+    assert c.get(f"/api/visits/{vid}?since={got['version']}").json() == {"unchanged": True, "version": got["version"]}
+    assert c.get(f"/api/visits/{vid}/photos/{pids[0]}?size=thumb").headers["content-type"] == "image/jpeg"
+    assert c.put(f"/api/visits/{vid}/items/{A['F02']}", json={"value": "Yes"}).status_code == 200
+    assert c.put(f"/api/visits/{vid}/items/{A['F02']}", json={"value": "Maybe"}).status_code == 400
+    assert c.get(f"/api/visits/{vid}").json()["items"][A["F02"]]["display"] == "Yes"
+    assert len(c.get(f"/api/visits/{vid}/trace").json()) == 2 and c.get("/api/visits/nope").status_code == 404
+print("visit API OK")

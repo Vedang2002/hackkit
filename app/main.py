@@ -153,3 +153,161 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 @app.get("/")
 def index():
     return FileResponse(STATIC / "index.html")
+
+
+# ------------------------------------------------------------------ site visits
+from fastapi import Request  # noqa: E402
+from fastapi.responses import Response  # noqa: E402
+
+from . import checklist as cl  # noqa: E402
+from . import pipeline, visits  # noqa: E402
+
+CHECKLISTS = config.ROOT / "checklists"
+
+
+class VisitIn(BaseModel):
+    name: str = ""
+    checklist: dict | None = None      # any checklist built from Reonic's blocks
+    checklist_name: str | None = None  # or one of the files in checklists/
+
+
+class SourceIn(BaseModel):
+    kind: str = "transcript"           # transcript | voice_note | message
+    name: str = ""
+    segments: list[dict] | None = None  # Reonic transcript format: [{speaker, text, timeSeconds}]
+    text: str | None = None            # or plain text: one segment per non-empty line
+    speaker: str = ""
+
+
+class ValueIn(BaseModel):
+    value: str | list | None = None
+
+
+class SlotsIn(BaseModel):
+    slots: list[str] | None = None
+
+
+def _visit(vid: str) -> dict:
+    st = visits.load(vid)
+    if st is None:
+        raise HTTPException(404, "no such visit")
+    return st
+
+
+def _start(vid: str, trigger: str) -> None:
+    threading.Thread(target=pipeline.run, args=(vid, trigger), daemon=True).start()
+
+
+@app.get("/api/checklists")
+def checklists():
+    return sorted(p.stem for p in CHECKLISTS.glob("*.json"))
+
+
+@app.get("/api/visits")
+def visit_list():
+    return visits.listing()
+
+
+@app.post("/api/visits")
+def visit_create(body: VisitIn):
+    checklist = body.checklist
+    if checklist is None:
+        files = sorted(CHECKLISTS.glob("*.json"))
+        pick = next((p for p in files if p.stem == body.checklist_name), files[0] if files else None)
+        if pick is None:
+            raise HTTPException(400, "no checklist given and none in checklists/")
+        checklist = json.loads(pick.read_text(encoding="utf-8"))
+    if not isinstance(checklist.get("blocks"), list):
+        raise HTTPException(400, "not a checklist: 'blocks' is missing")
+    return {"id": visits.create(body.name, checklist)["id"]}
+
+
+@app.get("/api/visits/{vid}")
+def visit_get(vid: str, since: int = -1):
+    if visits.version(vid) == since:  # nothing changed since the page last asked
+        return {"unchanged": True, "version": since}
+    st = _visit(vid)
+    out = visits.public(st)
+    out["fields"] = cl.compile_checklist(out.pop("checklist"))["fields"]
+    return out
+
+
+@app.delete("/api/visits/{vid}")
+def visit_delete(vid: str):
+    visits.delete(vid)
+    return {"ok": True}
+
+
+@app.post("/api/visits/{vid}/photos")
+async def visit_add_photo(vid: str, request: Request, name: str = "", run: bool = False):
+    """Body = the image bytes. `run=true` processes the new photo straight away."""
+    _visit(vid)
+    try:
+        photo = visits.add_photo(vid, await request.body(), name)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if run:
+        _start(vid, "photo added")
+    return photo
+
+
+@app.get("/api/visits/{vid}/photos/{pid}")
+def visit_photo(vid: str, pid: str, size: str = "keep"):
+    path = visits.photo_path(vid, pid, size)
+    if not path:
+        raise HTTPException(404)
+    return Response(path.read_bytes(), media_type="image/jpeg", headers={"Cache-Control": "max-age=86400"})
+
+
+@app.put("/api/visits/{vid}/photos/{pid}/slots")
+def visit_place_photo(vid: str, pid: str, body: SlotsIn):
+    try:
+        pipeline.pin_photo(vid, pid, body.slots)
+    except KeyError:
+        raise HTTPException(404)
+    return {"ok": True}
+
+
+@app.post("/api/visits/{vid}/sources")
+def visit_add_source(vid: str, body: SourceIn, run: bool = False):
+    _visit(vid)
+    segments = body.segments
+    if segments is None:
+        who = body.speaker or ("Consultant" if body.kind == "voice_note" else "Homeowner" if body.kind == "message" else "Speaker")
+        segments = [{"speaker": who, "text": line} for line in (body.text or "").splitlines() if line.strip()]
+    try:
+        src = visits.add_source(vid, body.kind, body.name, segments)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if run:
+        _start(vid, f"{body.kind} added")
+    return {"id": src["id"], "segments": len(src["segments"])}
+
+
+@app.post("/api/visits/{vid}/run")
+def visit_run(vid: str):
+    _visit(vid)
+    _start(vid, "manual")
+    return {"ok": True}
+
+
+@app.put("/api/visits/{vid}/items/{item_id}")
+def visit_set_item(vid: str, item_id: str, body: ValueIn):
+    """A correction by the user. value=null hands the field back to the pipeline."""
+    try:
+        pipeline.set_item(vid, item_id, body.value)
+    except KeyError:
+        raise HTTPException(404, "no such field")
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if body.value is None:
+        _start(vid, "field handed back")
+    return {"ok": True}
+
+
+@app.get("/api/visits/{vid}/trace")
+def visit_trace(vid: str):
+    """Every step the pipeline took for this visit, newest run first: our proof it is not one prompt."""
+    ids = (_visit(vid).get("runs") or [])[-20:][::-1]
+    runs = [r for i in ids for r in store.q("SELECT * FROM runs WHERE id=?", (i,))]
+    return [{**r, "steps": store.q("SELECT ts, kind, name, payload FROM steps WHERE run_id=? ORDER BY id", (r["id"],))} for r in runs]

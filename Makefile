@@ -11,6 +11,7 @@ dev:
 check:
 	$(PY) -m compileall -q app
 	$(PY) scripts/smoke.py
+	$(PY) scripts/test_pipeline.py
 
 live:
 	$(PY) scripts/live_test.py

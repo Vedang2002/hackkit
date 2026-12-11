@@ -168,3 +168,54 @@ def read_document(path: Path, question: str) -> str:
 
 
 _doc_cache: dict = {}
+
+# ------------------------------------------------------------------ pipeline calls: one JSON object out
+def _parse_json(text: str) -> dict:
+    start, end = text.find("{"), text.rfind("}")
+    if start < 0 or end <= start:
+        raise ValueError("no JSON object in the reply")
+    data = json.loads(text[start:end + 1])
+    if not isinstance(data, dict):
+        raise ValueError("reply is not a JSON object")
+    return data
+
+
+def json_call(system: str, user: str, images: list | None = None, model: str | None = None,
+              max_tokens: int = 1500, meta: dict | None = None) -> dict:
+    """One model call that must answer with a JSON object. `images` are JPEG bytes. Retries once if the reply
+    does not parse. `meta`, if given, receives model, tokens and seconds for the trace."""
+    import time
+    if config.DRY_RUN:
+        raise RuntimeError("DRY_RUN: set OPENAI_API_KEY or ANTHROPIC_API_KEY in .env")
+    _check_budget()
+    model, t0, tin, tout = model or config.MODEL, time.time(), 0, 0
+    pics = [base64.standard_b64encode(i).decode() for i in images or []]
+    for attempt in (1, 2):
+        if config.PROVIDER == "openai":
+            content = [{"type": "text", "text": user}] + [
+                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{p}"}} for p in pics]
+            kwargs = dict(model=model, response_format={"type": "json_object"}, max_completion_tokens=max_tokens * 4,
+                          messages=[{"role": "system", "content": system}, {"role": "user", "content": content}])
+            if config.REASONING_EFFORT:
+                kwargs["reasoning_effort"] = config.REASONING_EFFORT
+            r = _client.chat.completions.create(**kwargs)
+            text = r.choices[0].message.content or ""
+            a, b = r.usage.prompt_tokens or 0, r.usage.completion_tokens or 0
+        else:
+            content = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": p}}
+                       for p in pics] + [{"type": "text", "text": user}]
+            r = _client.messages.create(model=model, max_tokens=max_tokens, messages=[{"role": "user", "content": content}],
+                                        system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}])
+            text = "".join(b.text for b in r.content if b.type == "text")
+            a, b = r.usage.input_tokens or 0, r.usage.output_tokens or 0
+        store.add_usage(a, b)
+        tin, tout = tin + a, tout + b
+        try:
+            data = _parse_json(text)
+            break
+        except ValueError:
+            if attempt == 2:
+                raise
+    if meta is not None:
+        meta.update(model=model, input_tokens=tin, output_tokens=tout, seconds=round(time.time() - t0, 1))
+    return data
