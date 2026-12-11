@@ -20,6 +20,11 @@
 <main id="app"></main>
 
 <div id="caption" role="status" aria-live="polite" hidden></div>
+<form id="heard" hidden>
+  <p class="mono" id="heardFor"></p>
+  <textarea id="heardText" rows="2" aria-label="What I heard. Correct it if needed."></textarea>
+  <div class="hrow"><button type="button" class="btn sm" data-act="heard-no">Discard</button><button type="button" class="btn sm" data-act="heard-again">Say it again</button><button class="btn volt sm">Send</button></div>
+</form>
 <div id="dock" hidden>
   <button class="dk" data-act="photos" aria-label="Add photos"></button>
   <button id="orb" class="orb" aria-label="Tap to talk, tap again when you are done"><span class="core"></span><span class="glyph"></span></button>

@@ -37,11 +37,14 @@ async function api(path, opt = {}) {
   return r.json();
 }
 const purl = (pid, size = "thumb") => `/api/visits/${V.id}/photos/${pid}?size=${size}`;
-function say(text, sub, err) {
-  const c = $("#caption"); c.innerHTML = esc(text) + (sub ? `<small>${esc(sub)}</small>` : ""); c.className = err ? "err" : ""; c.hidden = false;
+function say(text, sub, err, undo) {
+  const c = $("#caption"); c.innerHTML = esc(text) + (sub ? `<small>${esc(sub)}</small>` : "") + (undo ? `<button class="undo" data-act="undo">Undo</button>` : "");
+  c.className = err ? "err" : ""; c.hidden = false;
   c.style.animation = "none"; void c.offsetWidth; c.style.animation = "";
-  clearTimeout(say.t); say.t = setTimeout(() => c.hidden = true, err ? 7000 : 5000);
+  clearTimeout(say.t); say.t = setTimeout(() => c.hidden = true, undo ? 12000 : err ? 7000 : 5000);
 }
+const trail = [];  // the answers the user gave, newest last: "Back" returns to the last one
+const stepBack = () => { let last; while ((last = trail.pop()) && last.v !== V.id); return last && whereIs(last.f); };
 function ago(iso) {
   const d = new Date(iso), m = Math.round((Date.now() - d) / 60000);
   return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : d.toLocaleDateString("en-GB", {day: "numeric", month: "short"});
@@ -481,8 +484,8 @@ function queueView(queue, secs) {
       ${queue.length <= 16 ? `<span class="dots">${queue.map((_, j) => `<i class="${j === i ? "on" : ""}"></i>`).join("")}</span>` : ""}</div>
     <h2>${esc(f.title)}</h2><p class="sub">${lead} <a class="link" href="${at}">${esc(f.segment)}</a></p>
     <div class="qgrid ${f.type === "Image" ? "one" : ""}"><div>${left}</div>${f.type === "Image" ? "" : `<div>${evidence(it, f) || `<p class="sec">(where it comes from)</p><p class="why" style="margin:0">Nothing in the photos or the conversation.</p>`}</div>`}</div>
-    <div class="pager"><a class="btn ghost" ${i ? `href="#/v/${V.id}/review/needs/${i - 1}"` : "disabled"}>${I.back} Back</a>
-      <span class="mono">tap the orb and say the answer</span>
+    <div class="pager"><button class="btn ghost" data-act="back" data-i="${i}">${I.back} Back</button>
+      <span class="mono">tap the orb, say the answer, check it, send</span>
       <button class="btn ink" data-act="skip" data-f="${f.id}"><span>Skip<span class="lg">${i < queue.length - 1 ? " for now" : " and finish"}</span></span> ${I.arrow}</button></div></div>`;
 }
 
@@ -574,7 +577,7 @@ async function showTrace() {
 
 /* ---------- doing things ---------- */
 async function setItem(id, body) {
-  try { await api(`/api/visits/${V.id}/items/${id}`, {method: "PUT", json: body}); } catch (e) { say("That did not work", e.message, true); }
+  try { await api(`/api/visits/${V.id}/items/${id}`, {method: "PUT", json: body}); trail.push({v: V.id, f: id}); } catch (e) { say("That did not work", e.message, true); }
   await load(true); if (stale || !typing()) render();
 }
 async function upload(files, slot) {
@@ -607,7 +610,8 @@ const sayTo = () => scene() === "capture" ? "?mode=note" : inView() ? `?field=${
 async function heard(r) {
   await load(true);
   const first = (r.changed || [])[0], at = first && whereIs(first.field);
-  say(r.reply || "Got it", r.text);
+  for (const c of r.changed || []) trail.push({v: V.id, f: c.field});
+  say(r.reply || "Got it", r.text, false, !!first || r.kept_as_note);
   if (at && scene() === "review" && R.a !== "needs") { flashId = first.field; go(at, true); } else render();  // in the queue: stay, the next decision comes up
 }
 async function newVisit(checklist, named) {
@@ -651,6 +655,12 @@ document.addEventListener("click", async e => {
     case "na": return setItem(f.id, {na: true});
     case "reset": return setItem(f.id, {value: null});
     case "skip": skipped.add(f.id); return render();
+    case "back": return go(stepBack() || (+d.i ? `#/v/${V.id}/review/needs/${+d.i - 1}` : `#/v/${V.id}/fill`));  // to your last answer, else one decision back
+    case "undo": { $("#caption").hidden = true;
+      try { const r = await api(`/api/visits/${V.id}/undo`, {method: "POST"}); trail.pop(); await load(true); render(); return say("Taken back", `"${r.said}" changed nothing.`); }
+      catch (x) { return say("There is nothing to take back", "", true); } }
+    case "heard-no": $("#heard").hidden = true; return say("Discarded", "Nothing was changed.");
+    case "heard-again": $("#heard").hidden = true; return startRec();
     case "close-panel": return go(`#/v/${V.id}/review/s/${R.b}`, true);
     case "flag": { const x = V.flags[+d.i]; if (x.fields[0] && whereIs(x.fields[0])) return go(whereIs(x.fields[0])); if (x.photos[0]) return showPhoto(x.photos[0]); return; }
     case "ask": { const plain = homeownerMessage(), box = $("#msgText");
@@ -700,6 +710,11 @@ document.addEventListener("focusout", async e => { const el = e.target;
   if (el.matches && el.matches("[data-name]") && V && el.textContent.trim() && el.textContent.trim() !== V.name) { await api(`/api/visits/${V.id}`, {method: "PATCH", json: {name: el.textContent.trim()}}); load(true); } });
 document.addEventListener("keydown", e => {
   if (e.target.matches && e.target.matches("[data-name]") && e.key === "Enter") { e.preventDefault(); e.target.blur(); }
+  if (!$("#heard").hidden) {  // what was heard is waiting: Enter sends it, Escape discards it
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); return $("#heard").requestSubmit(); }
+    if (e.key === "Escape") { $("#heard").hidden = true; return say("Discarded", "Nothing was changed."); }
+    if (document.activeElement === $("#heardText")) return;
+  }
   if (typing() || document.querySelector("dialog[open]") || e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.code === "Space" && !$("#dock").hidden) { e.preventDefault(); if (!e.repeat) startRec(); return; }
   if (scene() !== "review" || !V) return;
@@ -723,7 +738,7 @@ for (const ev of ["dragover", "dragleave", "drop"]) document.addEventListener(ev
 let rec = null, chunks = [], meter = 0, starting = false, endWhenReady = false, downAt = 0, limit = 0;
 async function startRec() {
   if (rec || starting || !V) return;
-  const orb = $("#orb"); starting = true; endWhenReady = false;
+  const orb = $("#orb"); starting = true; endWhenReady = false; $("#heard").hidden = true;
   try {
     const stream = await navigator.mediaDevices.getUserMedia({audio: true});
     const ctx = new (window.AudioContext || window.webkitAudioContext)(), an = ctx.createAnalyser(), buf = new Uint8Array(256);
@@ -736,8 +751,9 @@ async function startRec() {
       stream.getTracks().forEach(t => t.stop()); ctx.close(); cancelAnimationFrame(meter); clearTimeout(limit);
       const blob = new Blob(chunks, {type: rec.mimeType}); rec = null; orb.classList.remove("rec"); orb.style.setProperty("--lvl", 0);
       if (blob.size < 1500) return say("I did not catch that", "Tap the orb, say it, and tap again.");
-      orb.classList.add("think"); say("Listening to that");
-      try { heard(await api(`/api/visits/${V.id}/voice${to}`, {method: "POST", headers: {"Content-Type": blob.type || "audio/webm"}, body: blob})); }
+      orb.classList.add("think"); say("Writing down what you said");
+      try { const r = await api(`/api/visits/${V.id}/transcribe`, {method: "POST", headers: {"Content-Type": blob.type || "audio/webm"}, body: blob});
+        if (r.text) askHeard(r.text, to); else say("I did not catch that", "Tap the orb, say it, and tap again."); }
       catch (x) { say("I could not use that recording", x.message, true); }
       orb.classList.remove("think");
     };
@@ -748,6 +764,20 @@ async function startRec() {
     if (endWhenReady) stopRec();
   } catch (x) { starting = false; say("The microphone is not available", x.message, true); }
 }
+let heardTo = "";
+function askHeard(text, to) {  // nothing is written until the user has read it and pressed Send
+  const f = to.startsWith("?field=") && V.fields.find(x => x.id === to.slice(7));
+  heardTo = to; $("#heardText").value = text; $("#caption").hidden = true;
+  $("#heardFor").textContent = to === "?mode=note" ? "I heard this. Correct it if needed, then send it as a note." : f ? `I heard this. Correct it if needed, then send. You are at: ${f.title}` : "I heard this. Correct it if needed, then send.";
+  $("#heard").hidden = false;
+}
+$("#heard").addEventListener("submit", async e => {
+  e.preventDefault(); const text = $("#heardText").value.trim(), orb = $("#orb"); $("#heard").hidden = true; $("#heardText").blur();
+  if (!text) return;
+  orb.classList.add("think"); say("Sending");
+  try { await heard(await api(`/api/visits/${V.id}/say${heardTo}`, {json: {text}})); } catch (x) { say("That did not work", x.message, true); }
+  orb.classList.remove("think");
+});
 function stopRec() { if (starting) endWhenReady = true; else if (rec && rec.state === "recording") rec.stop(); }
 $("#orb").addEventListener("pointerdown", e => {
   e.preventDefault(); try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) {}

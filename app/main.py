@@ -411,12 +411,36 @@ def _heard(vid: str, text: str, mode: str = "", field: str = "") -> dict:
     if not text.strip():
         raise HTTPException(400, "nothing was said")
     if mode == "note":  # while capturing: keep it as a note, read it when the checklist is filled
-        visits.add_source(vid, "voice_note", "Voice note", [{"speaker": "Consultant", "text": text.strip()}])
+        src = visits.add_source(vid, "voice_note", "Voice note", [{"speaker": "Consultant", "text": text.strip()}])
+        with visits.edit(vid) as st:
+            st["undo"] = {"said": text.strip(), "items": {}, "source": src["id"]}
         return {"text": text.strip(), "changed": [], "kept_as_note": True, "reply": "Note added."}
     out = pipeline.hear(vid, text.strip(), focus=field or None)
     if out["kept_as_note"]:
         _start(vid, "voice note")
     return out
+
+
+@app.post("/api/visits/{vid}/transcribe")
+async def visit_transcribe(vid: str, request: Request):
+    """Body = a short recording. Returns only what was heard: the user reads it and decides whether to send it."""
+    _visit(vid)
+    try:
+        return {"text": llm.transcribe(await request.body(), request.headers.get("content-type") or "audio/webm").strip()}
+    except Exception as e:
+        raise HTTPException(502, f"could not transcribe: {e}")
+
+
+@app.post("/api/visits/{vid}/undo")
+def visit_undo(vid: str):
+    """Takes back the last thing said or typed."""
+    _visit(vid)
+    last = pipeline.undo_last(vid)
+    if not last:
+        raise HTTPException(409, "nothing to take back")
+    if last.get("items") == {} and _visit(vid).get("ran"):  # it had been read as a note: recompute without it
+        _start(vid, "undo")
+    return {"ok": True, "said": last.get("said", "")}
 
 
 @app.post("/api/visits/{vid}/voice")

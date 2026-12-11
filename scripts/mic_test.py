@@ -2,7 +2,8 @@
 
   python scripts/mic_test.py <visit id> ["what to say"] [--field "Meter cabinet number"] [--tap]
 
---field opens that answer first, so what is said should land in it. --tap taps the orb to start and taps again to
+--field opens that answer first, so what is said should land in it. --discard presses Discard instead of Send,
+--undo presses Undo after sending; both must leave the checklist as it was. --tap taps the orb to start and taps again to
 stop, instead of holding it.
 
 Speaks the sentence with text-to-speech into a WAV file, starts headless Edge/Chrome with that file as its microphone,
@@ -38,13 +39,21 @@ HOLD_AND_READ = """
   const recording = orb.classList.contains("rec"), listening = document.querySelector("#caption").innerText.split("\\n")[0];
   if (cfg.tap) { press(false); await wait(80); }
   press(true);
-  let cap = "";
-  for (let i = 0; i < 80; i++) { await wait(250); cap = document.querySelector("#caption").innerText;
-    if (cap && !/^Listening/.test(cap) && !document.querySelector("#orb").classList.contains("think")) break; }
-  await wait(800);
+  const bar = document.querySelector("#heard"), unchanged = () => JSON.stringify(Object.fromEntries(Object.entries(V.items).map(([k, v]) => [k, v.display]))) === before;
+  for (let i = 0; i < 80 && bar.hidden; i++) await wait(250);          // it is written down first, nothing is sent yet
+  const shown = !bar.hidden, heardText = document.querySelector("#heardText").value, ask = document.querySelector("#heardFor").innerText;
+  await wait(1500);
+  const waited = unchanged();                                           // still nothing written while it waits for Send
+  let cap = "", undone = null;
+  if (cfg.discard) { document.querySelector('[data-act="heard-no"]').click(); await wait(1500); cap = document.querySelector("#caption").innerText; }
+  else { bar.requestSubmit();
+    for (let i = 0; i < 80; i++) { await wait(250); cap = document.querySelector("#caption").innerText;
+      if (cap && !/^Sending/.test(cap) && !document.querySelector("#orb").classList.contains("think")) break; }
+    await wait(800); }
   const was = JSON.parse(before), changed = V.fields.filter(f => V.items[f.id] && V.items[f.id].display !== was[f.id])
     .map(f => f.title + ": " + V.items[f.id].display + " [" + (V.items[f.id].source || "") + "]");
-  return JSON.stringify({recording, listening, caption: cap, changed, notes: V.sources.filter(s => s.kind === "voice_note").length,
+  if (cfg.undo) { const b = document.querySelector('#caption [data-act="undo"]'); if (b) { b.click(); await wait(2500); undone = unchanged(); } else undone = "no undo button"; }
+  return JSON.stringify({recording, listening, shown, heardText, ask, waited, undone, caption: cap, changed, notes: V.sources.filter(s => s.kind === "voice_note").length,
                          error: (document.querySelector(".fatal") || {}).textContent || null});
 })()
 """
@@ -52,9 +61,9 @@ HOLD_AND_READ = """
 
 def main():
     args = sys.argv[1:]
-    tap = "--tap" in args
+    tap, discard, undo = "--tap" in args, "--discard" in args, "--undo" in args
     field = args[args.index("--field") + 1] if "--field" in args else ""
-    args = [a for a in args if a not in ("--tap", "--field", field)]
+    args = [a for a in args if a not in ("--tap", "--discard", "--undo", "--field", field)]
     vid = args[0]
     text = args[1] if len(args) > 1 else "Correction, the tiles are Frankfurt pan tiles, and the roof pitch is thirty degrees."
     from app import config
@@ -91,7 +100,7 @@ def main():
             sys.exit("the browser did not open the page")
         with connect(page["webSocketDebuggerUrl"], max_size=None) as ws:
             ws.send(json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {
-                "expression": HOLD_AND_READ % json.dumps({"ms": int(seconds * 1000 + 900), "field": field, "tap": tap}), "awaitPromise": True, "returnByValue": True}}))
+                "expression": HOLD_AND_READ % json.dumps({"ms": int(seconds * 1000 + 900), "field": field, "tap": tap, "discard": discard, "undo": undo}), "awaitPromise": True, "returnByValue": True}}))
             while True:
                 msg = json.loads(ws.recv(timeout=90))
                 if msg.get("id") == 1:
@@ -103,10 +112,14 @@ def main():
         if out.get("error") and "recording" not in out:
             sys.exit(out["error"])
         print("microphone recorded:", out["recording"], "|", out["listening"])
+        print("shown before sending:", out["shown"], "|", out["ask"], "|", repr(out["heardText"]), "| nothing written while waiting:", out["waited"])
         print("the app answered:  ", out["caption"].replace("\n", " | "))
+        if undo:
+            print("undo put it back:  ", out["undone"])
         print("fields changed:    ", out["changed"] or "none")
         print("voice notes kept:  ", out["notes"], "| page error:", out["error"])
-        ok = out["recording"] and not out["error"] and (out["changed"] or out["notes"])
+        ok = out["recording"] and not out["error"] and out["shown"] and out["waited"] and (
+            not out["changed"] if discard else out["undone"] is True if undo else (out["changed"] or out["notes"]))
         print("\nMIC TEST", "PASSED" if ok else "FAILED")
         sys.exit(0 if ok else 1)
     finally:

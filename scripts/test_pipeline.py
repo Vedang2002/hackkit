@@ -113,9 +113,15 @@ def fake(system, user, images=None, model=None, max_tokens=0, meta=None, effort=
     if system.startswith("The consultant is on site"):
         if "looking at this field while speaking: F17" in user and "sticker" in user.split("Fields:")[0]:
             return {"changes": [{"field": "F17", "value": "4711"}], "keep_as_note": False}
+        if "looking at this field while speaking: F17" in user and "35225" in user.split("Fields:")[0]:
+            return {"changes": [{"field": "F17", "value": "35225"}], "keep_as_note": False}
+        if "looking at this field while speaking: F12" in user and "31 degrees" in user.split("Fields:")[0]:
+            return {"changes": [{"field": "F12", "value": "31 degrees"}], "keep_as_note": False}
+        if "What is that" in user.split("Fields:")[0]:
+            return {"changes": [], "keep_as_note": False}
         if "beaver" in user.split("Fields:")[0]:
             return {"changes": [{"field": "F13", "value": ["Beaver tail"]}, {"field": "F02", "value": ["Perhaps"]}], "keep_as_note": False}
-        return {"changes": [], "keep_as_note": False}
+        return {"changes": [], "keep_as_note": True}   # a statement about the home that no field takes directly
     raise AssertionError("unexpected prompt: " + system[:60])
 
 
@@ -238,8 +244,15 @@ assert flat["metrics"]["measured_issues"] == ["blurry"]
 assert pipeline._clean_photo({"usable": True}, comp, flat)["usable"] is False            # measured blur wins over the model
 # --- voice goes to the field the user is looking at -----------------------------------------------------------
 voice_calls = lambda: sum(1 for s in visits.load(vid)["sources"] if s["kind"] == "voice_note")  # noqa: E731
+was17, n_src = visits.load(vid)["items"][A["F17"]]["display"], len(visits.load(vid)["sources"])
 got = pipeline.hear(vid, "35225.", focus=A["F17"])                                     # a bare number, said at a text field
 assert got["changed"][0]["display"] == "35225" and not got["kept_as_note"], got
+assert pipeline.undo_last(vid)["said"] == "35225." and pipeline.undo_last(vid) is None  # taken back, once
+assert visits.load(vid)["items"][A["F17"]]["display"] == was17 and len(visits.load(vid)["sources"]) == n_src
+got = pipeline.hear(vid, "What is that?", focus=A["F17"])                              # not an answer: nothing is written or kept
+assert not got["changed"] and not got["kept_as_note"] and visits.load(vid)["items"][A["F17"]]["display"] == was17, got
+assert len(visits.load(vid)["sources"]) == n_src and pipeline.undo_last(vid) is None
+got = pipeline.hear(vid, "35225.", focus=A["F17"])
 got = pipeline.hear(vid, "Not sure", focus=A["F16"])                                   # an option, said as written: no model call
 assert got["changed"] == [{"field": A["F16"], "title": "Meter cabinet replacement", "display": "Not sure"}], got
 got = pipeline.hear(vid, "The cabinet has the number 4711 on a sticker.", focus=A["F17"])
@@ -297,6 +310,9 @@ with TestClient(app) as c:
     assert c.patch(f"/api/visits/{new}", json={"name": "Renamed"}).status_code == 200
     assert [v for v in c.get("/api/visits").json() if v["name"] == "Renamed"][0]["photos"] == 1
     assert c.post(f"/api/visits/{new}/say?mode=note", json={"text": "Gate code is 42."}).json()["reply"] == "Note added."
+    assert c.post(f"/api/visits/{new}/undo").json()["said"] == "Gate code is 42."        # the note is gone again
+    assert c.post(f"/api/visits/{new}/undo").status_code == 409
+    assert not [s for s in c.get(f"/api/visits/{new}").json()["sources"] if "Gate code" in s["segments"][0]["text"]]
     said = c.post(f"/api/visits/{vid}/say?field={A['F12']}", json={"text": "31 degrees"}).json()   # typed or spoken at a field
     assert said["changed"][0]["title"] == "Roof pitch" and said["changed"][0]["display"] == "31 degrees", said
     assert isinstance(c.get("/api/eval").json(), list)

@@ -102,6 +102,14 @@ body[data-scene="review"] #dock::before { content:""; position:absolute; left:-2
            padding:12px 18px; border-radius:18px 18px 18px 4px; background:var(--ink); color:#F2F0E9; font-size:15px; font-weight:500;
            box-shadow:0 18px 44px -14px rgba(17,18,15,.6); animation:rise .35s var(--ease) both }
 #caption small { display:block; font-weight:400; color:#A9AB9F; font-size:13.5px; margin-top:2px }
+#caption .undo { display:inline-block; margin-top:8px; padding:5px 14px; border-radius:99px; background:var(--volt); color:var(--ink); font-size:13.5px; font-weight:600 }
+#heard { position:fixed; left:26px; bottom:calc(110px + env(safe-area-inset-bottom)); z-index:9; width:min(460px,92vw); padding:14px 16px 12px;
+         border-radius:18px 18px 18px 4px; background:var(--ink); color:#F2F0E9; box-shadow:0 18px 44px -14px rgba(17,18,15,.6); animation:rise .3s var(--ease) both }
+#heard[hidden] { display:none } #heard .mono { color:#A9AB9F; font-size:12px; margin-bottom:8px }
+#heard textarea { width:100%; background:#22241F; color:#F2F0E9; border:0; border-radius:10px; padding:10px 12px; font:inherit; font-size:16px; line-height:1.4; resize:none }
+#heard textarea:focus { outline:2px solid var(--volt) } #heard .hrow { display:flex; gap:8px; justify-content:flex-end; margin-top:10px }
+#heard .btn:not(.volt) { color:#F2F0E9; box-shadow:inset 0 0 0 1px #4a4c44 }
+body[data-scene="capture"] #heard { left:auto; right:26px; border-radius:18px 18px 4px 18px }
 #caption.err { background:var(--coral); color:#fff } #caption.err small { color:#ffd9cf }
 
 /* ---- home ---- */
@@ -388,6 +396,7 @@ dialog::backdrop { background:rgba(17,18,15,.55); backdrop-filter:blur(3px) }
   .lb { grid-template-columns:1fr } .lb img { max-height:40vh } .lbside { max-height:none; overflow:visible }
   #dock, body[data-scene="capture"] #dock { left:50%; right:auto; transform:translateX(-50%); bottom:calc(14px + env(safe-area-inset-bottom)); padding:0; z-index:10 } #dock .orb { margin:0 } .dk, #dock::after { display:none }
   body[data-scene="review"] #dock::before { display:none }
+  #heard, body[data-scene="capture"] #heard { left:50%; right:auto; transform:translateX(-50%); bottom:calc(100px + env(safe-area-inset-bottom)); z-index:11; border-radius:18px }
   #caption, body[data-scene="capture"] #caption { left:50%; right:auto; transform:translateX(-50%); bottom:calc(100px + env(safe-area-inset-bottom)); z-index:11; border-radius:18px; text-align:center; width:max-content }
   @keyframes rise { from { opacity:0; transform:translate(-50%,24px) } }
   .mid { padding-bottom:150px !important }

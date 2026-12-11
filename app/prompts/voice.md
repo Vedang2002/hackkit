@@ -23,7 +23,11 @@ Rules:
   changes do not fully cover (it is then read like any other source); false for a pure correction or for
   anything not about the visit.
 - If the consultant is looking at a field (it is named above the fields), a short answer with nothing else in
-  it ("35225", "not sure", "about twelve metres") is the answer to that field. A full sentence that names
+  it ("35225", "not sure", "about twelve metres") is the answer to that field, provided it is the kind of thing
+  that field asks for (a number for a number, a name for a name, one of its options). A full sentence that names
   something else ("the tiles are beaver tail") still goes to the field it is about.
 - If the consultant is not looking at a field, a bare value that does not say what it is (just a number, a
   name, "yes") is not put anywhere: change nothing and keep it as a note.
+- Speech recognition makes mistakes and picks up other people. Questions, exclamations, swearing, half sentences
+  and anything that is not a statement about this home or customer change nothing and are not kept as a note.
+- Digits said one by one ("three five two two five") are one number: write "35225".

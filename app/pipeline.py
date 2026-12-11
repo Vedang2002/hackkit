@@ -836,6 +836,28 @@ def pin_photo(vid: str, photo_id: str, slot_ids: list | None) -> None:
         finalise(vid)
 
 
+def undo_last(vid: str) -> dict | None:
+    """Take back the last thing that was said or typed: the fields it changed get their old answers back, and the
+    note is removed as if it had never been said."""
+    with visits.edit(vid) as st:
+        last = st.pop("undo", None)
+        if not last:
+            return None
+        for fid, old in (last.get("items") or {}).items():
+            if old is None:
+                st["items"].pop(fid, None)
+            else:
+                st["items"][fid] = old
+        sid = last.get("source")
+        st["sources"] = [s for s in st["sources"] if s["id"] != sid]
+        for kind in ("text", "said"):
+            (st["candidates"].get(kind) or {}).pop(sid, None)
+        ran = st.get("ran")
+    if ran:
+        finalise(vid)
+    return last
+
+
 # ------------------------------------------------------------------ ask the homeowner for what is missing
 def open_points(vid: str) -> dict:
     """What is still missing and a homeowner could supply: photos for empty required slots, and unanswered questions."""
@@ -887,17 +909,20 @@ def hear(vid: str, text: str, run_id: int | None = None, focus: str | None = Non
                                  model=config.MODEL_VOICE, max_tokens=700, meta=meta, effort=config.EFFORT["fast"])
         except Exception as e:  # if the router fails, nothing is lost: the words are kept as a note
             data, meta["error"] = {"keep_as_note": True}, f"{type(e).__name__}: {e}"
-        if at and at["type"] == "Freetext" and not data.get("changes") and 0 < len(said.split()) <= 8:
-            data = {"changes": [{"field": at["alias"], "value": said}], "keep_as_note": False}  # a few words, said at a text field
+    was = {}  # what each changed field held before, so that this can be taken back
     for c in data.get("changes") or []:
         f = comp["by_alias"].get(str(c.get("field", "")).strip().upper()) if isinstance(c, dict) else None
         if f and f["type"] != "Image" and cl.clean_value(f, c.get("value")) is not None:
+            was.setdefault(f["id"], st["items"].get(f["id"]))
             set_item(vid, f["id"], c.get("value"), said=text)
             changed.append({"field": f["id"], "title": f["title"], "display": cl.display(f, cl.clean_value(f, c.get("value")))})
-    note = bool(data.get("keep_as_note")) or not changed  # facts no field took directly are read like any other source
+    note = bool(data.get("keep_as_note"))  # facts no field took directly are read like any other source
+    if not changed and not note:  # nothing in it for the checklist (a question, a slip, someone else talking): nothing is kept
+        return {"text": text, "changed": [], "kept_as_note": False, "reply": "Nothing changed. I did not hear an answer in that."}
     src = visits.add_source(vid, "voice_note", "Voice note", [{"speaker": "Consultant", "text": text}])
-    if not note:  # fully applied: keep it on record, do not read it again
-        with visits.edit(vid) as s:
+    with visits.edit(vid) as s:
+        s["undo"] = {"said": text, "items": was, "source": src["id"]}
+        if not note:  # fully applied: keep it on record, do not read it again
             mine = next(x for x in s["sources"] if x["id"] == src["id"])
             mine["read"], mine["roles"] = True, {"Consultant": {"role": "consultant", "name": ""}}
     if run_id is None:
