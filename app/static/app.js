@@ -567,6 +567,11 @@ function homeownerMessage() {
     ...(photos.length ? [``, `Could you send us a photo of:`, ...photos] : []), ...(asks.length ? [``, `And could you tell us:`, ...asks] : []),
     ``, `A reply to this message is enough. Thank you!`].join("\n");
 }
+function sentNote(text, links, err) {  // inside the dialog: anything shown behind an open dialog cannot be clicked
+  const n = $("#msgSent"); n.className = err ? "sent err" : "sent";
+  n.innerHTML = esc(text) + (links ? `<span class="weblinks">${links.map(([l, h]) => `<a class="btn ghost sm" target="_blank" rel="noopener" href="${esc(h)}">${esc(l)} ↗</a>`).join("")}</span>` : "");
+  n.hidden = false;
+}
 function askLog() {
   const a = V.followups || [], last = a[a.length - 1];
   $("#msgLog").textContent = last ? `asked ${ago(last.at)} · ${last.channel === "copied" ? "copied" : last.channel === "email" ? "by email" : "shared"}${a.length > 1 ? ` · ${a.length} times` : ""}` : "";
@@ -675,7 +680,7 @@ document.addEventListener("click", async e => {
     case "heard-again": $("#heard").hidden = true; return startRec();
     case "close-panel": return go(`#/v/${V.id}/review/s/${R.b}`, true);
     case "flag": { const x = V.flags[+d.i]; if (x.fields[0] && whereIs(x.fields[0])) return go(whereIs(x.fields[0])); if (x.photos[0]) return showPhoto(x.photos[0]); return; }
-    case "ask": { const plain = homeownerMessage(), box = $("#msgText");
+    case "ask": { const plain = homeownerMessage(), box = $("#msgText"); $("#msgSent").hidden = true;
       box.value = plain; $("#replyText").value = ""; $("#msgShare").hidden = !navigator.share; askLog(); $("#msg").showModal();
       $("#msgNote").textContent = "putting it in the homeowner's words…";
       try { const r = await api(`/api/visits/${V.id}/ask`);  // a better-worded draft, unless the user already started editing
@@ -695,15 +700,18 @@ document.addEventListener("click", async e => {
               a.click(); d.long = long ? "1" : "";
               await new Promise(r => setTimeout(r, 1600)); window.removeEventListener("blur", gone);
               d.opened = left || document.hidden ? "1" : ""; } }
-      catch (x) { return say("That did not work", x.message, true); }
+      catch (x) { return sentNote("That did not work: " + x.message, null, true); }
       await api(`/api/visits/${V.id}/followups`, {json: {text, channel: d.ch}}); await load(true); askLog();
-      return say(d.ch === "copied" ? "Copied. Paste it into your mail or messenger."
+      const su = encodeURIComponent(MAIL_SUBJECT), bo = encodeURIComponent(text);
+      return sentNote(d.ch === "copied" ? "Copied. Paste it into your mail or messenger."
         : d.ch === "shared" ? "Handed to your phone. Nothing is sent until you send it there."
-        : !d.opened ? "No mail app answered. The message is copied."
-        : d.long ? "Your mail app is open. The message is long, so paste it in with Ctrl+V." : "Your mail app is open with the message.",
-        d.ch === "email" && !d.opened ? "Paste it into any mail, or open it in Gmail:" : "", false, false,
-        d.ch === "email" && !d.opened ? {label: "Open in Gmail", href: "https://mail.google.com/mail/?view=cm&fs=1&su=" + encodeURIComponent(MAIL_SUBJECT) + "&body=" + encodeURIComponent(text)} : null); }
-    case "add-reply": { const text = $("#replyText").value.trim(); if (!text) return say("Paste their answer first");
+        : !d.opened ? "No mail app opened. The message is copied. Open it in your web mail:"
+        : d.long ? "Your mail app should be open. The message is long, so paste it in with Ctrl+V. Or use web mail:"
+        : "Your mail app should be open with the message. Not there? Use web mail:",
+        d.ch === "email" ? [["Gmail", `https://mail.google.com/mail/?view=cm&fs=1&su=${su}&body=${bo}`],
+                            ["Outlook", `https://outlook.live.com/mail/0/deeplink/compose?subject=${su}&body=${bo}`],
+                            ["Outlook (work)", `https://outlook.office.com/mail/deeplink/compose?subject=${su}&body=${bo}`]] : null); }
+    case "add-reply": { const text = $("#replyText").value.trim(); if (!text) return sentNote("Paste their answer into the box first.", null, true);
       await api(`/api/visits/${V.id}/sources?run=true`, {json: {kind: "message", name: "Reply from the homeowner", text}});
       $("#msg").close(); fresh = false; await load(true); return go(`#/v/${V.id}/fill`); }
     case "export": return exportJson();
