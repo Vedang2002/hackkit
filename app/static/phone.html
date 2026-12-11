@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Before you leave</title>
+<style>
+  :root { --ink:#1b1d1f; --muted:#6b7075; --line:#e3e1dc; --bg:#f6f4ef; --warn:#b4441c; --ok:#1f7a4a; --card:#fff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:16px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; color:var(--ink); background:var(--bg);
+         min-height:100vh; display:flex; flex-direction:column; }
+  header { padding:14px 18px 6px; display:flex; justify-content:space-between; align-items:baseline; }
+  header b { font-size:15px; letter-spacing:.02em; }
+  header select { font:inherit; font-size:14px; border:1px solid var(--line); background:#fff; border-radius:8px; padding:4px 6px; max-width:55vw; }
+  main { flex:1; padding:8px 18px 18px; display:flex; flex-direction:column; gap:14px; }
+  .now { background:var(--card); border-radius:18px; padding:22px 20px; border:1px solid var(--line); }
+  .now .label { font-size:13px; text-transform:uppercase; letter-spacing:.08em; color:var(--warn); font-weight:600; }
+  .now .say { font-size:26px; line-height:1.2; font-weight:650; margin:8px 0 10px; }
+  .now .why { color:var(--muted); font-size:15px; }
+  .now.ok { background:var(--ok); color:#fff; border-color:var(--ok); }
+  .now.ok .label, .now.ok .why { color:#d8f0e2; }
+  .count { color:var(--muted); font-size:14px; }
+  .actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  button, label.btn { font:inherit; font-weight:600; border:0; border-radius:14px; padding:16px 10px; background:var(--ink);
+         color:#fff; text-align:center; cursor:pointer; }
+  button.ghost { background:#fff; color:var(--ink); border:1px solid var(--line); }
+  button:disabled { opacity:.5; }
+  .rec { background:var(--warn) !important; }
+  ol { margin:0; padding:0 0 0 20px; color:var(--ink); }
+  ol li { padding:6px 0; border-bottom:1px solid var(--line); font-size:15px; }
+  ol li small { display:block; color:var(--muted); }
+  .busy { position:fixed; inset:auto 0 0 0; background:var(--ink); color:#fff; padding:12px 18px; font-size:14px; display:none; }
+  .busy.on { display:block; }
+  input[type=file] { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <b>Before you leave</b>
+  <select id="visit"></select>
+</header>
+<main>
+  <section class="now" id="now">
+    <div class="label" id="label">Next</div>
+    <div class="say" id="say">Loading…</div>
+    <div class="why" id="why"></div>
+  </section>
+  <div class="count" id="count"></div>
+  <div class="actions">
+    <label class="btn" for="cam">Take photo</label>
+    <input id="cam" type="file" accept="image/*" capture="environment" multiple>
+    <button id="mic">Voice note</button>
+    <input id="audiofile" type="file" accept="audio/*" capture>
+    <button class="ghost" id="speak">Read aloud</button>
+    <button class="ghost" id="refresh">Check again</button>
+  </div>
+  <ol id="list"></ol>
+</main>
+<div class="busy" id="busy">Checking…</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+let vid = q.get('visit');
+let lastSay = '';
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  if (!r.ok) throw new Error((await r.text()).slice(0, 200));
+  return r.json();
+}
+function busy(on, text) { $('busy').textContent = text || 'Checking…'; $('busy').classList.toggle('on', on); }
+
+async function loadVisits() {
+  const vs = await api('/api/visits');
+  $('visit').innerHTML = vs.map(v => `<option value="${v.id}">${v.name}</option>`).join('');
+  if (!vid && vs.length) vid = vs[vs.length - 1].id;
+  $('visit').value = vid;
+}
+
+function render(g) {
+  const ok = g.safe_to_leave;
+  $('now').classList.toggle('ok', ok);
+  $('label').textContent = ok ? 'Safe to leave' : 'Before you leave';
+  const top = g.todo[0];
+  $('say').textContent = ok ? 'Nothing blocking. No second visit needed.' : g.say;
+  $('why').textContent = ok ? (g.todo.length ? `${g.todo.length} small things left for the office.` : '') : (top?.why || '');
+  $('count').textContent = ok ? '' : `${g.blocking} thing${g.blocking === 1 ? '' : 's'} to settle before you go`;
+  $('list').innerHTML = g.todo.slice(1, 8).map(t => `<li>${t.ask}<small>${t.why || ''}</small></li>`).join('');
+  if (g.say !== lastSay && lastSay) speak();
+  lastSay = g.say;
+}
+
+async function show() { try { render(await api(`/api/visits/${vid}/gate`)); } catch { await run(); } }
+async function run() {
+  busy(true);
+  try { render((await api(`/api/visits/${vid}/run`, { method: 'POST' })).gate); }
+  catch (e) { $('say').textContent = 'Could not check: ' + e.message; }
+  finally { busy(false); }
+}
+function speak() { new Audio(`/api/visits/${vid}/gate/say.mp3?t=${Date.now()}`).play().catch(() => {}); }
+
+$('visit').onchange = () => { vid = $('visit').value; history.replaceState(null, '', `?visit=${vid}`); lastSay = ''; show(); };
+$('refresh').onclick = run;
+$('speak').onclick = speak;
+$('cam').onchange = async (e) => {
+  const fd = new FormData();
+  for (const f of e.target.files) fd.append('files', f, f.name || `photo-${Date.now()}.jpg`);
+  if (!fd.has('files')) return;
+  busy(true, 'Reading the photo…');
+  try { await api(`/api/visits/${vid}/photos`, { method: 'POST', body: fd }); } finally { e.target.value = ''; }
+  await run();
+};
+
+// Voice: record in the browser where allowed (https or localhost), else let the phone's recorder app do it.
+let rec = null, chunks = [];
+$('mic').onclick = async () => {
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return $('audiofile').click();
+  if (rec) { rec.stop(); return; }
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    rec = new MediaRecorder(stream); chunks = [];
+    rec.ondataavailable = (e) => chunks.push(e.data);
+    rec.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop());
+      $('mic').classList.remove('rec'); $('mic').textContent = 'Voice note'; rec = null;
+      await sendAudio(new Blob(chunks, { type: chunks[0]?.type || 'audio/webm' }), 'note.webm');
+    };
+    rec.start(); $('mic').classList.add('rec'); $('mic').textContent = 'Stop';
+  } catch { $('audiofile').click(); }
+};
+$('audiofile').onchange = async (e) => { const f = e.target.files[0]; if (f) await sendAudio(f, f.name); e.target.value = ''; };
+async function sendAudio(blob, name) {
+  const fd = new FormData(); fd.append('file', blob, name);
+  busy(true, 'Listening…');
+  try { await api(`/api/visits/${vid}/voice`, { method: 'POST', body: fd }); } catch (e) { busy(false); return alert(e.message); }
+  await run();
+}
+
+loadVisits().then(show);
+</script>
+</body>
+</html>

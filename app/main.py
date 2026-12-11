@@ -272,6 +272,11 @@ def lab_results():
     return out
 
 
+@app.get("/phone")
+def phone():
+    return FileResponse(STATIC / "phone.html")
+
+
 @app.get("/")
 def index():
     return FileResponse(STATIC / "index.html")

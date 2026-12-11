@@ -1,6 +1,7 @@
 """Pull data in, detect what changed. A new drop is just the next sync."""
 import csv
 import hashlib
+import os
 import io
 import json
 import urllib.request
@@ -32,6 +33,9 @@ def _download_archive() -> str:
     return f"downloaded {len(blob)} bytes"
 
 
+OWN_DIRS = set(filter(None, os.getenv("INGEST_SKIP", "visits,lab,demo").split(",")))
+
+
 def sync() -> dict:
     """Refresh DATA_DIR (from remote if configured), then diff against what we saw before."""
     config.DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -42,6 +46,8 @@ def sync() -> dict:
         if not p.is_file() or p.name.startswith("."):
             continue
         rel = p.relative_to(config.DATA_DIR).as_posix()
+        if rel.split("/")[0] in OWN_DIRS:
+            continue   # our own working folders (visits, lab results, demo assets) are not incoming data
         sha = hashlib.sha256(p.read_bytes()).hexdigest()
         current[rel] = sha
         if rel not in seen:
