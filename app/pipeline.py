@@ -892,6 +892,26 @@ def export(vid: str) -> dict:
                        for p in (st["photos"][i] for i in st["photo_order"])]}
 
 
+def rebuild(vid: str, trigger: str = "removed") -> str:
+    """After something was removed: answers, photo slots and flags are worked out again from what is left.
+    Nothing is read again, so this is quick; human answers stay."""
+    st = visits.load(vid)
+    if not st["photo_order"] and not st["sources"]:  # nothing left: back to an empty checklist
+        with visits.edit(vid) as s:
+            s["items"] = {k: v for k, v in s["items"].items() if v.get("source") == "human"}
+            s.update(flags=[], risk_flags=[], counts={}, gaps=[], ran=False, story=None, risk_key=None, contra=None, referee=None)
+        return "empty"
+    if st.get("ran"):
+        sort_photos(vid)  # the photo slots are right at once; the answers follow in the background
+        finalise(vid)
+        with visits.edit(vid) as s:
+            s["stage"] = "running"
+        request(vid, trigger)
+        return "updating"
+    sort_photos(vid)  # still capturing: only the photo list changes
+    return "sorted"
+
+
 def undo_last(vid: str) -> dict | None:
     """Take back the last thing that was said or typed: the fields it changed get their old answers back, and the
     note is removed as if it had never been said."""

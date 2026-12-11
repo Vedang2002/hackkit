@@ -80,7 +80,7 @@ def add_photo(vid: str, raw: bytes, name: str = "") -> dict:
     for kind in ("keep", "model", "thumb"):
         (d / f"{pid}.{kind}.jpg").write_bytes(p[kind])
     with edit(vid) as st:
-        n = len(st["photo_order"]) + 1
+        n = max([int(p["alias"][1:]) for p in st["photos"].values() if p["alias"][1:].isdigit()] or [0]) + 1  # never reused after a delete
         st["photos"][pid] = {"id": pid, "alias": f"P{n:02d}", "name": name, "w": p["w"], "h": p["h"],
                              "metrics": p["metrics"], "dhash": p["dhash"], "analysis": None, "duplicate_of": None,
                              "added": store.now()}
@@ -105,10 +105,44 @@ def add_source(vid: str, kind: str, name: str, segments: list[dict]) -> dict:
     if not segs:
         raise ValueError("source has no text")
     with edit(vid) as st:
-        src = {"id": f"{kind[0]}{len(st['sources']) + 1}", "kind": kind, "name": name or kind, "segments": segs,
+        n = max([int(s["id"][1:]) for s in st["sources"] if s["id"][1:].isdigit()] or [0]) + 1  # never reused after a delete
+        src = {"id": f"{kind[0]}{n}", "kind": kind, "name": name or kind, "segments": segs,
                "roles": None, "read": False, "added": store.now()}
         st["sources"].append(src)
         return src
+
+
+def remove_photo(vid: str, pid: str) -> bool:
+    """The photo and everything read from it. The checklist is rebuilt by the caller."""
+    with edit(vid) as st:
+        if pid not in st["photos"]:
+            return False
+        st["photos"].pop(pid)
+        st["photo_order"] = [i for i in st["photo_order"] if i != pid]
+        st["candidates"]["photo"].pop(pid, None)
+        (st.get("pins") or {}).pop(pid, None)
+        st["unsorted"] = [i for i in st.get("unsorted") or [] if i != pid]
+        for p in st["photos"].values():
+            if p.get("duplicate_of") == pid:
+                p["duplicate_of"] = None
+    for kind in ("keep", "model", "thumb"):
+        f = config.VISITS_DIR / vid / f"{pid}.{kind}.jpg"
+        if f.is_file():
+            f.unlink()
+    return True
+
+
+def remove_source(vid: str, sid: str) -> bool:
+    """A conversation, voice note or message and everything read from it."""
+    with edit(vid) as st:
+        if not any(s["id"] == sid for s in st["sources"]):
+            return False
+        st["sources"] = [s for s in st["sources"] if s["id"] != sid]
+        for kind in ("text", "said"):
+            (st["candidates"].get(kind) or {}).pop(sid, None)
+        if (st.get("undo") or {}).get("source") == sid:
+            st.pop("undo")
+    return True
 
 
 def public(st: dict) -> dict:

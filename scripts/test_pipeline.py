@@ -327,9 +327,37 @@ with TestClient(app) as c:
     assert set(it["status"] for it in out["items"].values()) <= {"filled", "missing", "conflict", "needs_human"}
     assert out["flags"] and out["flags"][0]["level"] in ("high", "medium", "low") and len(out["left_for_a_person_to_sign"]) == 7
     assert not any(it["type"] == "Signature" for it in out["items"].values()) and len(out["photos"]) == len(visits.load(vid)["photo_order"])
+    # --- remove what should not be there ------------------------------------------------------------------
+    gone = visits.load(vid)
+    tile_pid = next(p for p in gone["photo_order"] if gone["photos"][p]["name"] == "c.jpg")
+    assert c.delete(f"/api/visits/{vid}/photos/{tile_pid}").json() == {"ok": True, "checklist": "updating"}
+    for _ in range(80):
+        got = c.get(f"/api/visits/{vid}").json()
+        if got["stage"] == "done" and tile_pid not in got["photo_order"]:
+            break
+        time.sleep(0.1)
+    assert tile_pid not in got["photos"] and not visits.photo_path(vid, tile_pid) and got["stage"] == "done", got["stage"]
+    left = [(k, it["status"], it.get("source"), [e for e in it["evidence"] if e.get("photo") == tile_pid]) for k, it in got["items"].items()
+            if any(e.get("photo") == tile_pid for e in it["evidence"])]
+    assert not left, left
+    assert not any(tile_pid in ids for it in got["items"].values() if isinstance(it["value"], dict) for ids in it["value"].values())
+    assert visits.add_photo(vid, jpeg(Image.new("RGB", (64, 48), (90, 20, 20))), "z.jpg")["alias"] not in [
+        p["alias"] for k, p in got["photos"].items()]                                     # a new photo never takes an old name
+    note = next(s for s in got["sources"] if s["kind"] == "voice_note")
+    assert c.delete(f"/api/visits/{vid}/sources/{note['id']}").status_code == 200
+    assert c.delete(f"/api/visits/{vid}/photos/{tile_pid}").status_code == 409               # not while the copilot is reading
+    for _ in range(80):
+        if c.get(f"/api/visits/{vid}").json()["stage"] == "done":
+            break
+        time.sleep(0.1)
+    assert c.delete(f"/api/visits/{vid}/sources/{note['id']}").status_code == 404
+    assert note["id"] not in [s["id"] for s in visits.load(vid)["sources"]] and note["id"] not in visits.load(vid)["candidates"]["text"]
+    lone = c.post("/api/visits", json={"name": "Only a note"}).json()["id"]
+    sid = c.post(f"/api/visits/{lone}/sources", json={"kind": "voice_note", "text": "Gate code 42."}).json()["id"]
+    assert c.delete(f"/api/visits/{lone}/sources/{sid}").json()["checklist"] == "empty"     # nothing left: an empty visit again
     ask = c.get(f"/api/visits/{vid}/ask").json()                                            # the draft for the homeowner
     assert ask["message"].startswith("Hello! Please send") and ask["left_out"] and ask["photos"] and ask["questions"], ask
-    assert "Nameplate of the current heating system" not in [p["photo"] for p in ask["photos"]]   # that slot has a photo now
+    assert "Nameplate of the current heating system" in [p["photo"] for p in ask["photos"]]   # its photo was deleted: asked for again
     assert all(q["question"] != "Tile type" for q in ask["questions"])                      # answered: not asked again
     assert c.post(f"/api/visits/{new}/check").status_code == 200                           # capture: read and sort the photos only
     for _ in range(50):

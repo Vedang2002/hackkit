@@ -58,6 +58,8 @@ Format: `HH:MM — DECIDED / NOT DOING / ASSUMPTION — what — why — who`
 Freeze Sat 21:00 · video Sat 21:25 · `/ship-check` Sat 22:05 · submit Sat 23:00.
 
 ## Log
+00:15 — DECIDED — Anything added can be removed: a photo (in its viewer), the conversation, a note or a message (on the capture page), each with a second tap to confirm. The checklist is then worked out again from what is left without reading anything again; human answers stay. Not while the copilot is reading — a wrong transcript or a junk voice note could not be taken out — Harisankar
+00:15 — DECIDED — The fill scene uses the same light colours as the rest of the app — the black page felt like a different product — Harisankar
 23:55 — DECIDED — The downloadable result is JSON in the shape CONTEXT.md §6 suggests (`GET /api/visits/{id}/export`): per item value, status, confidence, evidence, note; plus flags. Options and photos by name, the checklist's own item ids as keys. No Excel: the brief asks for none — Harisankar / Devin
 23:55 — ASSUMPTION — The meeting transcript is an input we are given (CONTEXT.md §2, §6: Reonic's transcript format), so the app takes it as a file; recording on site is covered by short voice notes (the stretch goal). Recording the whole conversation in the app is not asked for and not built — Devin
 23:40 — DECIDED — Voice is transcribed first and shown in an editable bar; nothing is written until the user presses Send (or Enter). After sending, an Undo button takes it back. Words that are not an answer (a question, swearing, someone else talking) change nothing and are not kept — a misheard sentence had been written into "Meter cabinet number" as the user's own answer — Harisankar

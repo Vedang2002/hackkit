@@ -313,6 +313,31 @@ def visit_photo(vid: str, pid: str, size: str = "keep"):
     return Response(path.read_bytes(), media_type="image/jpeg", headers={"Cache-Control": "max-age=86400"})
 
 
+def _removable(vid: str) -> dict:
+    st = _visit(vid)
+    if st.get("stage") in ("running", "checking"):
+        raise HTTPException(409, "The copilot is reading right now. Wait a moment, then remove it.")
+    return st
+
+
+@app.delete("/api/visits/{vid}/photos/{pid}")
+def visit_photo_delete(vid: str, pid: str):
+    """Removes a photo that should not be in this visit. The checklist is worked out again without it."""
+    _removable(vid)
+    if not visits.remove_photo(vid, pid):
+        raise HTTPException(404, "no such photo")
+    return {"ok": True, "checklist": pipeline.rebuild(vid, "photo removed")}
+
+
+@app.delete("/api/visits/{vid}/sources/{sid}")
+def visit_source_delete(vid: str, sid: str):
+    """Removes a conversation, note or message, e.g. a transcript of the wrong visit."""
+    _removable(vid)
+    if not visits.remove_source(vid, sid):
+        raise HTTPException(404, "no such conversation, note or message")
+    return {"ok": True, "checklist": pipeline.rebuild(vid, "removed")}
+
+
 @app.put("/api/visits/{vid}/photos/{pid}/slots")
 def visit_place_photo(vid: str, pid: str, body: SlotsIn):
     try:

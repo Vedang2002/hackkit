@@ -199,6 +199,17 @@ function shots() {  // every photo the checklist asks for, and what we have for 
   }
   return out;
 }
+const rm = (sid, what, label) => `<button class="rm" data-act="rm-src" data-id="${sid}" aria-label="Remove ${what}" title="Remove ${what}">${label || "×"}</button>`;
+function armed(t, label) {  // destructive buttons ask twice: the first tap arms them for a few seconds
+  if (t.dataset.armed) return true;
+  t.dataset.armed = "1"; t.dataset.was = t.innerHTML; t.classList.add("armed"); t.textContent = label;
+  setTimeout(() => { if (t.isConnected) { delete t.dataset.armed; t.classList.remove("armed"); t.innerHTML = t.dataset.was; } }, 3500);
+  return false;
+}
+async function removed(r, what) {
+  await load(true); render();
+  say(`${what} removed`, r.checklist === "updating" ? "The checklist is being worked out again without it." : r.checklist === "empty" ? "Nothing is left in this visit." : "");
+}
 let covered = null, lit = {}, onlyLeft = true;  // the photo list shows what is still to take, or everything
 let hintFor = null;  // the one row whose "how to take it" hint is open
 const groupOpen = {};  // sections of the photo list the user folded or unfolded
@@ -224,7 +235,7 @@ SCENES.capture = () => {
       <div class="pgrid">${ids.map(id => `<button class="pt ${V.photos[id].analysis ? "" : "up"}" data-photo="${id}"><img loading="lazy" src="${purl(id)}" alt=""></button>`).join("")}${Array.from({length: extra || 0}, () => `<div class="pt up"></div>`).join("")}</div></div>` : "";
   const talkHtml = talk.map(s => {
     const last = s.segments[s.segments.length - 1], who = new Set(s.segments.map(x => x.speaker)).size;
-    return `<p class="nm">${esc(s.name)}</p><p class="mt">${s.segments.length} lines · ${Math.round((last.t || 0) / 60)} min · ${plural(who, "voice")}</p>
+    return `<div class="nmrow"><p class="nm">${esc(s.name)}</p>${rm(s.id, "this conversation", "Remove")}</div><p class="mt">${s.segments.length} lines · ${Math.round((last.t || 0) / 60)} min · ${plural(who, "voice")}</p>
       <div class="peek">${s.segments.slice(0, 5).map(x => `<b>${esc(x.speaker)}</b> ${esc(x.text)}`).join("<br>")}</div>`;
   }).join("<br>");
   const cta = busy ? `<a class="btn volt big" href="#/v/${V.id}/fill">Watch it fill ${I.arrow}</a>`
@@ -249,12 +260,12 @@ SCENES.capture = () => {
       <div class="side2">
         <article class="lane talk" data-drop>
           <div class="lane-h"><h3>Conversation</h3><span class="mono">${talk.length ? "added" : "optional"}</span></div>
-          ${talkHtml || `<button class="add wide" data-act="talk"><span>${I.doc}Add the meeting transcript<br>(.json from Reonic)</span></button>`}
+          ${talkHtml ? talkHtml + `<button class="link addmore" data-act="talk">Add another conversation</button>` : `<button class="add wide" data-act="talk"><span>${I.doc}Add the meeting transcript<br>(.json from Reonic)</span></button>`}
         </article>
         <article class="lane">
           <div class="lane-h"><h3>Notes and messages</h3><span class="mono">${notes.length + mails.length ? pad(notes.length + mails.length) : "optional"}</span></div>
-          ${notes.map(s => `<p class="nt">${esc(s.segments.map(x => x.text).join(" "))}</p>`).join("")}
-          ${mails.map(s => `<p class="nt mail"><span class="mono">from the homeowner</span>${esc(s.segments.map(x => x.text).join(" ").slice(0, 220))}${s.segments.map(x => x.text).join(" ").length > 220 ? "…" : ""}</p>`).join("")}
+          ${notes.map(s => `<div class="nt"><p>${esc(s.segments.map(x => x.text).join(" "))}</p>${rm(s.id, "this note")}</div>`).join("")}
+          ${mails.map(s => `<div class="nt mail"><p><span class="mono">from the homeowner</span>${esc(s.segments.map(x => x.text).join(" ").slice(0, 220))}${s.segments.map(x => x.text).join(" ").length > 220 ? "…" : ""}</p>${rm(s.id, "this message")}</div>`).join("")}
           <p class="hintline">Tap the orb and say what you noticed. <button class="link" data-act="type">Or type it.</button></p>
           <button class="add wide" data-act="mail"><span>${I.mail}Paste an email or message from the homeowner</span></button>
         </article>
@@ -543,7 +554,7 @@ function showPhoto(pid) {
     ${li("what it shows", a.observations)}${li("readable", a.readable)}${li("not visible", a.hidden)}${li("photo quality", a.issues)}
     <p class="sec">(where it belongs)</p><select id="move"><option value="auto">Let the copilot decide</option><option value="none" ${a.subject && !now.length ? "selected" : ""}>Nowhere</option>
       ${slots.map(s => `<option value="${s.id}" ${now[0] === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select>
-    <div class="dlg-row"><button class="btn ghost" data-act="close-photo">Close</button><button class="btn ink" data-act="move" data-id="${pid}">Save</button></div></div></div>`;
+    <div class="dlg-row"><button class="btn ghost danger" data-act="rm-photo" data-id="${pid}">Delete photo</button><span class="grow"></span><button class="btn ghost" data-act="close-photo">Close</button><button class="btn ink" data-act="move" data-id="${pid}">Save</button></div></div></div>`;
   $("#lightbox").showModal();
   if (document.activeElement) document.activeElement.blur();
   $("#lightbox").scrollTop = 0; $(".lbside").scrollTop = 0;
@@ -698,6 +709,13 @@ document.addEventListener("click", async e => {
     case "export": return exportJson();
     case "trace": return showTrace();
     case "close-photo": return $("#lightbox").close();
+    case "rm-src": { if (!armed(t, "Remove?")) return;
+      const s = V.sources.find(x => x.id === d.id), what = !s ? "It" : s.kind === "transcript" ? "Conversation" : s.kind === "message" ? "Message" : "Note";
+      try { removed(await api(`/api/visits/${V.id}/sources/${d.id}`, {method: "DELETE"}), what); } catch (x) { say("It could not be removed", x.message, true); }
+      return; }
+    case "rm-photo": { if (!armed(t, "Tap again to delete this photo")) return; $("#lightbox").close();
+      try { removed(await api(`/api/visits/${V.id}/photos/${d.id}`, {method: "DELETE"}), "Photo"); } catch (x) { say("The photo could not be deleted", x.message, true); }
+      return; }
     case "move": { const v = $("#move").value; $("#lightbox").close();
       await api(`/api/visits/${V.id}/photos/${d.id}/slots`, {method: "PUT", json: {slots: v === "auto" ? null : v === "none" ? [] : [v]}}); await load(true); return render(); }
   }
