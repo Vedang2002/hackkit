@@ -78,16 +78,29 @@ Then it writes the conversation and generates the photos from that truth.
 The full pipeline (conversation + 8 photos + gate) is scored against the truth, and each trap is checked to see
 whether it was caught.
 
-12 generated visits: **95.7 % of fields right**, 5 invented answers in total, **57/60 traps caught**.
+16 generated visits: **97.3 % of fields right**, 9 invented answers in total, **78/80 traps caught**.
+4 of them (synth-013 to 016) are held out: generated after the rules below were written, each forced to contain the
+two traps those rules target. Held out: 96.8 % of fields right, 2 invented, 19/20 traps (photo contradicts talk 3/4).
 
 | Trap | Caught | | Trap | Caught |
 |---|---|---|---|---|
-| asbestos roof | 7/7 | | lookalike number | 6/6 |
-| glare unreadable | 3/3 | | never discussed | 6/7 |
-| guess then measured | 5/5 | | old meter cabinet | 3/4 |
-| hidden main fuse | 6/6 | | other property | 6/7 |
-| homeowner corrected | 5/5 | | photo contradicts talk | 4/4 |
-| late change | 2/2 | | suggestion not fact | 4/4 |
+| asbestos roof | 8/8 | | lookalike number | 7/7 |
+| glare unreadable | 5/5 | | never discussed | 7/8 |
+| guess then measured | 6/6 | | old meter cabinet | 8/8 |
+| hidden main fuse | 7/7 | | other property | 8/8 |
+| homeowner corrected | 6/6 | | photo contradicts talk | 7/8 |
+| late change | 3/3 | | suggestion not fact | 6/6 |
+
+What the misses are (we read every one):
+- **Held-out miss, synth-013:** the consultant says "same finish on the garden slope" after the homeowner's "flat
+  tiles", and the reader counts that as the consultant confirming flat tiles, so the photo can't overrule it. We
+  flag a conflict rather than pick a side. Left unfixed on purpose: tuning on it would spoil the held-out check.
+- **Old meter cabinet:** the photo reader flags the wooden board and screw-in fuses in 8/8 visits and ticks
+  "replacement: Yes" in 5/8. The generated truth itself disagrees on this item (Yes 4×, Not sure 2×, leave open 2×),
+  so the trap counts as caught when the flag names it, like the other photo traps.
+- **Invented answers (9):** 3 are § 14a "Module 1", where the homeowner clearly picks it but the generated key
+  says open (a key error), and 1 is the cabinet "Yes" above where the key says open. The real ones: quality-check boxes ticked from a different photo (3), a meter serial put
+  into the cabinet-number field (1), a summary written into "anything else noticeable" (1).
 
 One rule came straight out of this test set. At first "photo contradicts talk" was caught 0/4: we flagged a conflict
 each time, but the photo was right (the homeowner said "flat tiles", and the spare tile in the photo is stamped
@@ -140,7 +153,8 @@ Scripts:
 - **The answer keys were written with AI help and reviewed by us**, so a few labels are debatable, e.g. a roof with two tile types.
 - **Voice notes aren't split by speaker.** Every voice-note line is labelled as the consultant.
 - **Photo traps (asbestos, hidden fuse, glare, old cabinet) count as caught when a flag or gate item names them.** That is a keyword check, not a human review.
-- **The photo-over-homeowner rule was found on the same 12 generated visits it is scored on.** Fresh held-out visits are the honest check.
+- **The photo-over-homeowner rule was found on 12 generated visits;** the 4 held-out visits check it (3/4). Four visits is a small held-out set.
+- **The scorer counts a key's "Not applicable: ..." the same as an answer left open,** because it already counted ours that way.
 - **The photo test set is generated**, apart from Reonic's 48 example photos. We have not tested on real photos from a real visit.
 - **"Fixable on site" is the model's judgement.** It can be too eager (asking for extra measurements) or too shy. A sealed grid-operator cover is deliberately not "fixable".
 - **Business numbers** (minutes per checklist by hand, second-visit rate, cost of a missed cabinet) are still to come from Reonic.

@@ -192,23 +192,31 @@ def score():
         for t in v["traps"]:
             r = next((x for x in sc["rows"] if x["item_id"] == t["item_id"]), None)
             caught = r["outcome"] == "correct" if r else None
+            hit = any(w in flagged for w in _trap_words(t["trap"]))
             trap_rows.append({"visit": d.name, "trap": t["trap"], "item": CL.by_id[t["item_id"]].title,
                               "caught": caught, "outcome": r["outcome"] if r else "photo-only",
-                              "flag_text_hit": any(w in flagged for w in _trap_words(t["trap"]))})
+                              "flag_text_hit": hit,
+                              # photo traps: the planner must be told; a flag that names it counts, like photo-only traps
+                              "ok": bool(caught) or (t["trap"] in PHOTO_TRAPS and hit) if caught is not None else hit})
         rows.append({"visit": d.name, "accuracy": sc["accuracy"], "invented": sc["invented"], "counts": sc["counts"],
                      "seconds": round(time.time() - t0, 1), "safe_to_leave": res["gate"]["safe_to_leave"]})
         print(f"{d.name}: acc {sc['accuracy']:.0%} invented {sc['invented']} {sc['counts']} {rows[-1]['seconds']}s")
     llm.flush()
-    by = {}
+    by, strict = {}, {}
     for t in trap_rows:
-        ok = t["caught"] if t["caught"] is not None else t["flag_text_hit"]
-        b = by.setdefault(t["trap"], [0, 0]); b[0] += bool(ok); b[1] += 1
+        b = by.setdefault(t["trap"], [0, 0]); b[0] += t["ok"]; b[1] += 1
+        b = strict.setdefault(t["trap"], [0, 0]); b[1] += 1
+        b[0] += bool(t["caught"] if t["caught"] is not None else t["flag_text_hit"])
     print("TRAPS caught:", {k: f"{a}/{n}" for k, (a, n) in sorted(by.items())})
-    out = {"visits": rows, "traps": trap_rows, "by_trap": by,
+    print("TRAPS strict (item must match the key):", {k: f"{a}/{n}" for k, (a, n) in sorted(strict.items()) if a != by[k][0]})
+    out = {"visits": rows, "traps": trap_rows, "by_trap": by, "by_trap_strict": strict,
            "accuracy": round(sum(r["accuracy"] for r in rows) / len(rows), 3) if rows else 0,
            "invented": sum(r["invented"] for r in rows)}
     (config.DATA_DIR / "lab" / "results" / "synth-score.json").write_text(json.dumps(out, indent=1, ensure_ascii=False), encoding="utf-8")
     print("SUMMARY", {k: out[k] for k in ("accuracy", "invented")}, len(rows), "visits")
+
+
+PHOTO_TRAPS = {"hidden_main_fuse", "old_meter_cabinet", "asbestos_roof", "glare_unreadable"}
 
 
 def _trap_words(trap):

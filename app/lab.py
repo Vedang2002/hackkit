@@ -14,6 +14,7 @@ from collections import Counter
 from .checklist import Checklist
 
 OPEN = {"missing", "na"}
+NA = re.compile(r"^(not applicable|n/?a|none|no existing|not given|unknown)", re.I)
 
 
 def judge(item, pred: dict, exp: dict) -> str:
@@ -24,6 +25,8 @@ def judge(item, pred: dict, exp: dict) -> str:
         p_text = ""   # saying "not applicable" is leaving it open, not inventing
     answered = p_status in ("filled", "conflict") and (p_parts or p_text)
     e_status = exp["status"]
+    if e_status == "filled" and item.type == "Freetext" and NA.match(exp.get("value_text") or ""):
+        e_status = "missing"   # the key's "Not applicable: ..." is leaving it open too (same rule as for our answers)
     if e_status in OPEN:
         return "invented" if answered and p_status == "filled" else "correct"
     if e_status == "needs_human":
