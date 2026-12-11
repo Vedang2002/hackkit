@@ -201,7 +201,8 @@ def result(vid: str) -> dict:
 def checklist_view(vid: str) -> dict:
     """The checklist tree with each item's value, status, confidence, evidence, note, history."""
     cl = checklist_for(vid)
-    state = result(vid)["state"]
+    res = result(vid)
+    state = res["state"]
     blocks = []
     for b in cl.raw["blocks"]:
         segs = []
@@ -219,10 +220,15 @@ def checklist_view(vid: str) -> dict:
                                         "text": st.get("text", ""), "files": st.get("files", {})},
                               "status": st.get("status", "missing"), "confidence": st.get("confidence", 0.0),
                               "note": st.get("note", ""), "locked": st.get("locked", False),
-                              "evidence": st.get("evidence", []), "history": st.get("history", [])})
+                              "evidence": st.get("evidence", []), "history": st.get("history", []),
+                              "result": st})   # same per-item state under one key (frontend API mode)
             segs.append({"name": s.get("name", ""), "items": items})
         blocks.append({"name": b.get("name", ""), "segments": segs})
-    return {"visit": vid, "blocks": blocks, "signatures": [s.title for s in cl.signatures]}
+    meta = get(vid)
+    segments = _read(_dir(vid) / "transcript.json", {"segments": []})["segments"]
+    return {"visit": vid, "title": meta["name"], "blocks": blocks, "signatures": [s.title for s in cl.signatures],
+            "segments": segments, "roles": res.get("roles", {}), "gate": res.get("gate"), "counts": res.get("counts"),
+            "trace": res.get("trace"), "seconds": res.get("seconds"), "photos": meta["photos"]}
 
 
 def correct(vid: str, item_id: str, body: dict) -> dict:
