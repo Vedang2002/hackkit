@@ -37,11 +37,13 @@ async function api(path, opt = {}) {
   return r.json();
 }
 const purl = (pid, size = "thumb") => `/api/visits/${V.id}/photos/${pid}?size=${size}`;
-function say(text, sub, err, undo) {
-  const c = $("#caption"); c.innerHTML = esc(text) + (sub ? `<small>${esc(sub)}</small>` : "") + (undo ? `<button class="undo" data-act="undo">Undo</button>` : "");
+const MAIL_SUBJECT = "A few open points after our visit";
+function say(text, sub, err, undo, link) {
+  const c = $("#caption"); c.innerHTML = esc(text) + (sub ? `<small>${esc(sub)}</small>` : "") + (undo ? `<button class="undo" data-act="undo">Undo</button>` : "")
+    + (link ? `<a class="undo" target="_blank" rel="noopener" href="${esc(link.href)}">${esc(link.label)}</a>` : "");
   c.className = err ? "err" : ""; c.hidden = false;
   c.style.animation = "none"; void c.offsetWidth; c.style.animation = "";
-  clearTimeout(say.t); say.t = setTimeout(() => c.hidden = true, undo ? 12000 : err ? 7000 : 5000);
+  clearTimeout(say.t); say.t = setTimeout(() => c.hidden = true, undo || link ? 12000 : err ? 7000 : 5000);
 }
 let allVisits = false;  // on a phone the home page lists five visits until asked for all
 const trail = [];  // the answers the user gave, newest last: "Back" returns to the last one
@@ -506,7 +508,7 @@ SCENES.handover = () => {
         <div class="bar"><i style="width:${pct(c.filled)}"></i><i class="c" style="width:${pct(c.conflict)}"></i><i class="a" style="width:${pct(c.needs_human)}"></i></div></div>
       ${op.length ? `<div><p class="eyebrow">(still open)</p><div style="margin-top:8px">${op.slice(0, 6).map(f => `<a class="still" href="${whereIs(f.id)}">${esc(f.title)}<small>${STATUS[item(f).status]} · ${esc(f.segment)}</small></a>`).join("")}
         ${op.length > 6 ? `<a class="still" href="#/v/${V.id}/review/needs/0"><small>and ${op.length - 6} more</small></a>` : ""}</div></div>` : ""}
-      <div class="acts">${op.length ? `<button class="btn ink" data-act="ask">Ask the homeowner for what is missing ${I.mail}</button>` : ""}
+      <div class="acts"><button class="btn ink" data-act="ask">${op.length ? "Email the homeowner for what is missing" : "Email the homeowner"} ${I.mail}</button>
         <button class="btn ghost" data-act="export">Download the filled checklist ${I.down}</button>
         <button class="btn ghost" data-act="trace">How this was worked out ${I.list}</button></div>
       <div class="trace" id="trace"></div>
@@ -563,12 +565,8 @@ function openTyped(mode) {
   $("#typedLabel").textContent = mode === "mail" ? "(paste an email or message from the homeowner)" : mode === "note" ? "(type a note)" : "(type a correction or a note)";
   $("#typedText").rows = mode === "mail" ? 9 : 4; t.showModal();
 }
-function exportJson() {
-  const items = {};
-  for (const f of V.fields) if (f.fillable && !hid(f)) { const it = item(f);
-    items[f.id] = {question: f.title, segment: f.segment, type: f.type, value: it.value, display: it.display, status: it.status, confidence: it.confidence, evidence: it.evidence, note: it.note, source: it.source || "pipeline"}; }
-  const blob = new Blob([JSON.stringify({visit: V.name, items, flags: V.flags}, null, 1)], {type: "application/json"}), a = document.createElement("a");
-  a.href = URL.createObjectURL(blob); a.download = `${V.name.replace(/[^\w]+/g, "_")}.checklist.json`; a.click(); URL.revokeObjectURL(a.href);
+function exportJson() {  // the server writes it: options and photos by name, evidence per answer, flags
+  const a = document.createElement("a"); a.href = `/api/visits/${V.id}/export`; a.download = ""; a.click();
 }
 async function showTrace() {
   const el = $("#trace"); if (el.innerHTML) { el.innerHTML = ""; return; }
@@ -677,17 +675,23 @@ document.addEventListener("click", async e => {
     case "send-msg": { const text = $("#msgText").value;
       try { if (d.ch === "copied") await navigator.clipboard.writeText(text);
             else if (d.ch === "shared") await navigator.share({text});
-            else { const body = encodeURIComponent(text), long = body.length > 1700;  // mail links break beyond about 2,000 characters
-              if (long) await navigator.clipboard.writeText(text).catch(() => {});
+            else { const body = encodeURIComponent(text), long = body.length > 1850;  // Windows drops mail links beyond about 2,000 characters
+              await navigator.clipboard.writeText(text).catch(() => {});  // always copied too, whatever the mail app does
+              let left = false; const gone = () => { left = true; };
+              window.addEventListener("blur", gone, {once: true});
               const a = document.createElement("a");
-              a.href = "mailto:?subject=" + encodeURIComponent("A few open points after our visit") + "&body=" + (long ? encodeURIComponent("(Paste the message here: it is on your clipboard.)") : body);
-              a.click(); d.long = long ? "1" : ""; } }
+              a.href = "mailto:?subject=" + encodeURIComponent(MAIL_SUBJECT) + "&body=" + (long ? encodeURIComponent("(Paste the message here with Ctrl+V: it is on your clipboard.)") : body);
+              a.click(); d.long = long ? "1" : "";
+              await new Promise(r => setTimeout(r, 1600)); window.removeEventListener("blur", gone);
+              d.opened = left || document.hidden ? "1" : ""; } }
       catch (x) { return say("That did not work", x.message, true); }
       await api(`/api/visits/${V.id}/followups`, {json: {text, channel: d.ch}}); await load(true); askLog();
       return say(d.ch === "copied" ? "Copied. Paste it into your mail or messenger."
         : d.ch === "shared" ? "Handed to your phone. Nothing is sent until you send it there."
-        : d.long ? "A new mail should open. The message is long, so it is copied: paste it in." : "A new mail should open with the message.",
-        d.ch === "email" ? "Nothing opened? Then this computer has no mail app set up. Use Copy." : ""); }
+        : !d.opened ? "No mail app answered. The message is copied."
+        : d.long ? "Your mail app is open. The message is long, so paste it in with Ctrl+V." : "Your mail app is open with the message.",
+        d.ch === "email" && !d.opened ? "Paste it into any mail, or open it in Gmail:" : "", false, false,
+        d.ch === "email" && !d.opened ? {label: "Open in Gmail", href: "https://mail.google.com/mail/?view=cm&fs=1&su=" + encodeURIComponent(MAIL_SUBJECT) + "&body=" + encodeURIComponent(text)} : null); }
     case "add-reply": { const text = $("#replyText").value.trim(); if (!text) return say("Paste their answer first");
       await api(`/api/visits/${V.id}/sources?run=true`, {json: {kind: "message", name: "Reply from the homeowner", text}});
       $("#msg").close(); fresh = false; await load(true); return go(`#/v/${V.id}/fill`); }

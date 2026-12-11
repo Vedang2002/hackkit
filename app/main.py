@@ -6,7 +6,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -393,6 +393,14 @@ def visit_set_item(vid: str, item_id: str, body: ValueIn):
     if body.value is None and not body.na:
         _start(vid, "field handed back")
     return {"ok": True}
+
+
+@app.get("/api/visits/{vid}/export")
+def visit_export(vid: str):
+    """The filled checklist as a JSON file: value, status, confidence and evidence per item, plus the flags."""
+    st = _visit(vid)
+    name = "".join(c if c.isalnum() else "_" for c in st["name"]).strip("_") or "visit"
+    return JSONResponse(pipeline.export(vid), headers={"Content-Disposition": f'attachment; filename="{name}.checklist.json"'})
 
 
 @app.get("/api/visits/{vid}/trace")

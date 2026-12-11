@@ -316,6 +316,17 @@ with TestClient(app) as c:
     said = c.post(f"/api/visits/{vid}/say?field={A['F12']}", json={"text": "31 degrees"}).json()   # typed or spoken at a field
     assert said["changed"][0]["title"] == "Roof pitch" and said["changed"][0]["display"] == "31 degrees", said
     assert isinstance(c.get("/api/eval").json(), list)
+    out = c.get(f"/api/visits/{vid}/export")                                                # the filled checklist as a file
+    assert "attachment" in out.headers["content-disposition"] and out.headers["content-disposition"].endswith('.checklist.json"')
+    out = out.json()
+    tile, cab = out["items"][A["F13"]], out["items"][A["F15"]]
+    assert tile["value"] == "Beaver tail" and tile["answered_by"] == "human" and "Pantile" in tile["options"], tile
+    assert cab["value"] == {"Open meter cabinet": ["a.jpg"]} and cab["evidence"][0]["file"] == "a.jpg", cab   # photos by file name
+    said = next(e for it in out["items"].values() for e in it["evidence"] if e["type"] == "transcript")
+    assert said["quote"] and said["segment"] is not None and said["speaker"] and "source" in said
+    assert set(it["status"] for it in out["items"].values()) <= {"filled", "missing", "conflict", "needs_human"}
+    assert out["flags"] and out["flags"][0]["level"] in ("high", "medium", "low") and len(out["left_for_a_person_to_sign"]) == 7
+    assert not any(it["type"] == "Signature" for it in out["items"].values()) and len(out["photos"]) == len(visits.load(vid)["photo_order"])
     ask = c.get(f"/api/visits/{vid}/ask").json()                                            # the draft for the homeowner
     assert ask["message"].startswith("Hello! Please send") and ask["left_out"] and ask["photos"] and ask["questions"], ask
     assert "Nameplate of the current heating system" not in [p["photo"] for p in ask["photos"]]   # that slot has a photo now

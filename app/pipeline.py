@@ -836,6 +836,62 @@ def pin_photo(vid: str, photo_id: str, slot_ids: list | None) -> None:
         finalise(vid)
 
 
+def export(vid: str) -> dict:
+    """The filled checklist as one JSON document, in the shape the brief suggests: per item its value, status,
+    confidence and evidence, plus the flags. Readable on its own: options and photos by name, not by internal id.
+    The checklist's own ids are kept as keys so the result can be written back."""
+    st = visits.load(vid)
+    comp = cl.compile_checklist(st["checklist"])
+    hidden = cl.hidden_fields(comp, st["items"])
+    file = lambda pid: st["photos"][pid]["name"] if pid in st["photos"] else pid  # noqa: E731
+    kinds = {s["id"]: s for s in st["sources"]}
+
+    def proof(e: dict) -> dict:
+        if e["type"] == "photo":
+            out = {"type": "photo", "file": file(e["photo"]), "note": e.get("note", "")}
+        elif e["type"] == "human":
+            out = {"type": "human", "note": e.get("note", ""), "at": e.get("at")}
+        else:
+            out = {"type": e["type"], "source": (kinds.get(e.get("source")) or {}).get("name", ""), "segment": e.get("segment"),
+                   "time_seconds": e.get("t"), "speaker": e.get("speaker"), "role": e.get("role"), "quote": e.get("quote", "")}
+        return {**out, "overruled": True} if e.get("superseded") else out
+
+    items = {}
+    for f in comp["fields"]:
+        if not f["fillable"] or f["id"] in hidden:
+            continue
+        it = st["items"].get(f["id"]) or _item(f, None, "missing", 0.0)
+        raw = it.get("value")
+        if f["type"] == "Image":
+            value = {s["title"]: [file(p) for p in (raw or {}).get(s["id"], [])] for s in f["slots"]}
+        elif f["type"] == "Checkbox":
+            value = [o["text"] for o in f["options"] if o["id"] in (raw or [])]
+        elif f["type"] == "Radio":
+            value = next((o["text"] for o in f["options"] if o["id"] == raw), None)
+        else:
+            value = raw
+        row = {"question": f["title"], "block": f["block"], "segment": f["segment"], "type": f["type"], "required": f["required"],
+               "value": "Not applicable" if it.get("na") else value, "status": it["status"], "confidence": it.get("confidence", 0.0),
+               "answered_by": "human" if it.get("source") == "human" else "copilot" if raw not in (None, "", [], {}) else None,
+               "evidence": [proof(e) for e in it.get("evidence", [])], "note": it.get("note", "")}
+        if f["type"] in cl.CHOICE:
+            row["options"] = [o["text"] for o in f["options"]]
+        if it.get("alternatives"):
+            row["alternatives"] = [{"value": a["display"], "says": a["from"], "photos": [file(p) for p in a.get("photos", [])]}
+                                   for a in it["alternatives"]]
+        items[f["id"]] = row
+    title = {f["id"]: f["title"] for f in comp["fields"]}
+    flags = [{"level": x["level"], "kind": x.get("kind", "risk"), "text": x["text"], "photos": [file(p) for p in x.get("photos", [])],
+              "items": [title[i] for i in x.get("fields", []) if i in title],
+              "said": [{"quote": q.get("quote", ""), "role": q.get("role"), "segment": q.get("segment")} for q in x.get("quotes", [])]}
+             for x in st.get("flags", [])]
+    signatures = [f["title"] for f in comp["fields"] if f["type"] == "Signature"]
+    return {"visit": st["name"], "checklist": comp["name"] or "", "exported": store.now(), "summary": st.get("counts", {}),
+            "items": items, "flags": flags, "left_for_a_person_to_sign": signatures,
+            "photos": [{"file": p["name"], "shows": (p["analysis"] or {}).get("subject", ""), "quality_issues": (p["analysis"] or {}).get("issues", [])}
+                       for p in (st["photos"][i] for i in st["photo_order"])]}
+
+
 def undo_last(vid: str) -> dict | None:
     """Take back the last thing that was said or typed: the fields it changed get their old answers back, and the
     note is removed as if it had never been said."""
