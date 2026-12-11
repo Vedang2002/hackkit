@@ -23,7 +23,7 @@ Only the product lead edits `docs/*.md` directly; everyone else uses `/log` so t
 - LLM: Anthropic or OpenAI (`LLM_PROVIDER`) via `app/llm.py` only (`MODEL` for reasoning, `MODEL_FAST` for bulk document reading). Never call an SDK elsewhere. To switch provider, change only `app/llm.py`.
 - Agent loop: `app/agent.py`. Roles: `app/agents/<role>.md` (frontmatter `description`, `tools`; body = instructions). `orchestrator` splits work and calls `delegate`. Add a role = add a file. Tools: `app/tools.py` (`@tool`). State + trace: SQLite via `app/store.py`.
 - Data in: `app/ingest.py` syncs `DATA_DIR` or a remote zip (`DATA_ARCHIVE_URL` + `DATA_API_TOKEN`), diffs by checksum, records new drops.
-- UI: `app/static/index.html` (vanilla JS + plain CSS, no build step). Replace freely, keep the `/api/*` contracts.
+- UI: `app/static/` (vanilla JS + plain CSS, no build step, nothing loaded from the internet). Keep the `/api/*` contracts.
 - Deploy: push to `main` → Render auto-deploys (`render.yaml`). `main` must always run.
 
 ## The site-visit pipeline (what this event's product is)
@@ -33,7 +33,7 @@ Only the product lead edits `docs/*.md` directly; everyone else uses `/log` so t
 - Prompts: `app/prompts/*.md`. Domain rules (meter cabinet, asbestos, main fuse…): `app/knowledge/domain.md`, not Python.
 - Model calls go through `llm.json_call` (one JSON object out) and `llm.transcribe`. Code checks everything a model returns: options must exist, quotes must be found in the source, photo-vs-conversation disagreements always stay a conflict.
 - Statuses are the brief's: `filled`, `missing`, `conflict`, `needs_human`. A human answer has `source: "human"` and is never overwritten.
-- Page: `app/static/index.html`, reads only `GET /api/visits/{id}`. Offline test with a scripted model: `scripts/test_pipeline.py` (part of `kit check`). Extend it with every new behaviour.
+- Page: `app/static/index.html` + `app.css` + `app.js`: four scenes walked in order (capture, fill, review, hand over), every state has a URL. Reads only `GET /api/visits/{id}`. Before changing the UI read `docs/UI_BRIEF.md` and run its review loop with `scripts/shot.py`. Offline test with a scripted model: `scripts/test_pipeline.py` (part of `kit check`). Extend it with every new behaviour.
 - The kit's generic agent loop (`app/agent.py`, `app/tools.py`, `/api/runs`) is not on the demo path.
 
 ## Rules for code

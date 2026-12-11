@@ -58,6 +58,7 @@ Format: `HH:MM — DECIDED / NOT DOING / ASSUMPTION — what — why — who`
 Freeze Sat 21:00 · video Sat 21:25 · `/ship-check` Sat 22:05 · submit Sat 23:00.
 
 ## Log
+20:50 — DECIDED — The page is four scenes walked in order (capture, fill, review, hand over); review starts with a queue of decisions one at a time, then the checklist one section at a time with the evidence beside the selected answer; design brief and review checklist in `docs/UI_BRIEF.md` — the first page was one long cluttered list — Harisankar / Devin
 20:00 — DECIDED — Models: `gpt-5.4` reads photos, reads the conversation, audits answers and writes flags; `gpt-5.4-mini` only identifies speakers and routes voice input — measured on our Becker test visit: mini-only 39/46 with invented answers and a false asbestos flag (it calls Frankfurt pan tiles "corrugated"); gpt-5.4 46/46 in 29 s, about 185k tokens per visit — Devin
 20:00 — DECIDED — Added an audit step: a second model call checks every proposed answer against its cited evidence; unsupported answers are dropped with the reason, weak ones go to a person — it removed the wrong "competing offer: yes" (the customer only said "I'm getting more offers") — Devin
 20:00 — DECIDED — A photo's reading forces a conflict only when the photo is confident (0.75+); a measurement or document on site beats a photo — Devin

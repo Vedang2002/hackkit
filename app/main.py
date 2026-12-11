@@ -213,7 +213,9 @@ def visit_list():
     out = []
     for v in visits.listing():
         st = visits.load(v["id"]) or {}
-        out.append({**v, "stage": st.get("stage"), "counts": st.get("counts") or {}, "photos": len(st.get("photo_order") or []),
+        c = st.get("counts") or {}
+        todo = c.get("conflict", 0) + c.get("needs_human", 0) + sum(1 for g in st.get("gaps") or [] if g.get("required"))
+        out.append({**v, "stage": st.get("stage"), "counts": c, "to_decide": todo, "photos": len(st.get("photo_order") or []),
                     "sources": len(st.get("sources") or [])})
     return out
 

@@ -50,3 +50,18 @@ honestly. Any "no" is the next thing to fix. Stop only when every answer is yes.
 9. **Phone.** Same checks at 390 px: nothing cut off, targets at least 44 px, the orb reachable with a thumb.
 10. **Would this be at home next to the reference sites** (osborne-systems.com, daikifujita.com) in confidence and
     restraint? If it looks like an admin panel, it is not done.
+
+## 3 · Running the loop
+
+```
+.\kit dev                                   # the app on http://localhost:8000
+python scripts/shot.py home=http://localhost:8000/#/?still capture=http://localhost:8000/#/v/<id>/capture?still ...
+python scripts/shot.py m_needs=http://localhost:8000/#/v/<id>/review/needs/0?still --phone
+```
+
+- Every state has a URL: `#/v/<id>/capture`, `/fill`, `/fill?replay` (plays the fill again), `/fill?replay=3.4` (frozen at
+  3.4 s), `/review/needs/<n>` (the nth decision), `/review/s/<n>` (section n), `/review/s/<n>/<itemId>` (that answer
+  selected), `/handover`, `#/proof`. Add `&photo=P02` to open a photo, `?still` to switch motion off for a screenshot.
+- `/static/phone.html?/v/<id>/review` shows the app in a phone frame on a big screen.
+- Screenshots land in `var/shots/` (not committed). On Windows run `shot.py` from PowerShell.
+- Files: `app/static/index.html` (shell), `app.css` (look), `app.js` (scenes). The page reads only `GET /api/visits/{id}`.

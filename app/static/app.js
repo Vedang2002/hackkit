@@ -140,13 +140,14 @@ function render() {
   else if (wide()) app.scrollTop = 0; else scrollTo(0, 0);
   $("#dock").hidden = !["capture", "review"].includes(sc);
   if (AFTER[sc]) AFTER[sc](same);
+  if (R.q.photo && V) { const id = V.photo_order.find(i => V.photos[i].alias === R.q.photo); delete R.q.photo; if (id) showPhoto(id); }
 }
 const SCENES = {loading: () => ""}, AFTER = {};
 
 /* ---------- home ---------- */
 SCENES.home = () => {
   const rows = LIST.map((v, i) => {
-    const c = v.counts || {}, att = (c.conflict || 0) + (c.needs_human || 0);
+    const c = v.counts || {}, att = v.to_decide || 0;
     const meta = v.stage === "running" ? "Filling now" : c.filled != null ? `${c.filled} answered${att ? ` · <i>${att} to decide</i>` : ""}` : `${plural(v.photos, "photo")} · not filled yet`;
     return `<a class="vrow" href="#/v/${v.id}"><span class="mono">${pad(i + 1)}</span><span class="nm">${esc(v.name)}</span><span class="go">${I.arrow}</span>
       <span class="mt">${meta} · ${ago(v.updated)}</span><button class="del" data-act="del" data-id="${v.id}" aria-label="Delete this visit">×</button></a>`;
@@ -379,10 +380,12 @@ function evidence(it, f) {
   const ev = it.evidence || [], said = ev.filter(e => e.source);
   let h = ev.filter(e => e.type === "human").map(e => `<div class="byyou">${esc(e.note)}${it.before && it.before.display ? `<small>The copilot had: ${esc(it.before.display)}</small>` : ""}</div>`).join("");
   if (f.type !== "Image") {
-    const ph = [...new Map(ev.filter(e => e.type === "photo").map(e => [e.photo, e])).values()];
-    h += ph.slice(0, 1).map(shot).join("") + (ph.length > 1 ? `<div class="shots2">${ph.slice(1, 5).map(shot).join("")}</div>` : "");
+    const ph = [...new Map(ev.filter(e => e.type === "photo").map(e => [e.photo, e])).values()], yes = ph.filter(e => !e.superseded);
+    h += yes.slice(0, 1).map(shot).join("") + (yes.length > 1 ? `<div class="shots2">${yes.slice(1, 5).map(shot).join("")}</div>` : "");
+    var over = ph.filter(e => e.superseded);
   }
   for (const sid of new Set(said.map(e => e.source))) h += excerpt(sid, said.filter(e => e.source === sid));
+  if (over && over.length) h += `<div class="shots2">${over.slice(0, 4).map(shot).join("")}</div>`;
   return h ? `<p class="sec">(where it comes from)</p>${h}` : "";
 }
 function controls(f, it) {
@@ -409,22 +412,22 @@ function queueView(queue, secs) {
     <p class="lede">${skipped.size ? `You skipped ${plural(skipped.size, "question")}. They stay open in the hand-over.` : "Every answer has its proof. Walk through the checklist, or hand it over."}</p>
     <div class="cta-row"><a class="btn ghost" href="#/v/${V.id}/review/s/0">Walk through the checklist</a><a class="btn volt" href="#/v/${V.id}/handover">Hand over ${I.arrow}</a></div></div></div>`;
   const i = clamp(+R.b || 0, 0, queue.length - 1), f = queue[i], it = item(f), kind = attention(f);
-  const lead = kind === 0 ? "The sources disagree. Which one is right?" : kind === 1 ? "The copilot found an answer but is not sure of it." : f.type === "Image" ? "No photo of this was taken." : "Nobody said this during the visit.";
+  const lead = kind === 0 ? "The sources disagree. Which one is right?" : kind === 1 ? "The copilot found an answer but is not sure of it." : f.type === "Image" ? (it.note || "No photo of this was taken.") : "Nobody said this during the visit.";
   let left;
   if (kind === 0) left = `<div class="alts">${(it.alternatives || []).map((a, j) => `<button class="alt" data-act="alt" data-f="${f.id}" data-i="${j}"><b>${esc(a.display)}</b><span class="use">use this →</span><span>${esc(backing(a))}</span><span class="tp">${(a.photos || []).slice(0, 4).map(id => `<img src="${purl(id)}" alt="">`).join("")}</span></button>`).join("")}</div>
       <p class="why">${esc(it.note)}</p><p class="sec">(or choose yourself)</p>${controls(f, it)}`;
   else if (kind === 1) left = `<p class="ans ${(it.display || "").length > 40 ? "long" : ""}">${esc(it.display)}</p><p class="why">${esc(it.note)}</p>
       <div class="erow"><button class="btn volt" data-act="confirm" data-f="${f.id}">Yes, that is right</button></div><p class="sec">(or change it)</p>${controls(f, it)}`;
-  else left = `${it.note ? `<p class="why" style="margin:0 0 16px">${esc(it.note)}</p>` : ""}${controls(f, it)}<div class="erow"><button class="link" data-act="na" data-f="${f.id}">Not applicable</button></div>`;
+  else left = `${it.note && f.type !== "Image" ? `<p class="why" style="margin:0 0 16px">${esc(it.note)}</p>` : ""}${controls(f, it)}<div class="erow"><button class="link" data-act="na" data-f="${f.id}">Not applicable</button></div>`;
   const at = whereIs(f.id);
   return `<div class="mid" data-keep="mid" data-f="${f.id}">
     <div class="qhead"><p class="eyebrow">(03) review · decision ${i + 1} of ${queue.length}</p><span class="tag ${it.status}">${STATUS[it.status].toLowerCase()}</span>
       ${queue.length <= 16 ? `<span class="dots">${queue.map((_, j) => `<i class="${j === i ? "on" : ""}"></i>`).join("")}</span>` : ""}</div>
     <h2>${esc(f.title)}</h2><p class="sub">${lead} <a class="link" href="${at}">${esc(f.segment)}</a></p>
-    <div class="qgrid"><div>${left}</div><div>${evidence(it, f) || `<p class="sec">(where it comes from)</p><p class="why" style="margin:0">Nothing in the photos or the conversation.</p>`}</div></div>
+    <div class="qgrid ${f.type === "Image" ? "one" : ""}"><div>${left}</div>${f.type === "Image" ? "" : `<div>${evidence(it, f) || `<p class="sec">(where it comes from)</p><p class="why" style="margin:0">Nothing in the photos or the conversation.</p>`}</div>`}</div>
     <div class="pager"><a class="btn ghost" ${i ? `href="#/v/${V.id}/review/needs/${i - 1}"` : "disabled"}>${I.back} Back</a>
       <span class="mono">hold the orb and say the answer</span>
-      <button class="btn ink" data-act="skip" data-f="${f.id}">${i < queue.length - 1 ? "Skip for now" : "Skip and finish"} ${I.arrow}</button></div></div>`;
+      <button class="btn ink" data-act="skip" data-f="${f.id}"><span>Skip<span class="lg">${i < queue.length - 1 ? " for now" : " and finish"}</span></span> ${I.arrow}</button></div></div>`;
 }
 
 /* ---------- 04 hand over ---------- */
@@ -472,13 +475,15 @@ function showPhoto(pid) {
   const slots = V.fields.flatMap(f => (f.slots || []).map(s => ({id: s.id, name: `${f.segment} · ${s.title}`})));
   const now = slots.filter(s => V.fields.some(f => ((item(f).value || {})[s.id] || []).includes(pid))).map(s => s.id);
   const li = (title, xs) => xs && xs.length ? `<p class="sec">(${title})</p><ul>${xs.map(x => `<li>${esc(typeof x === "string" ? x : `${x.text}${x.what ? ` · ${x.what}` : ""}`)}</li>`).join("")}</ul>` : "";
-  $("#lightboxBody").innerHTML = `<div class="lb"><img src="${purl(pid, "keep")}" alt=""><div>
+  $("#lightboxBody").innerHTML = `<div class="lb"><img src="${purl(pid, "keep")}" alt=""><div class="lbside">
     <p class="eyebrow">(${esc(p.alias)})</p><h3>${esc(a.subject || "Not read yet")}</h3><p>${esc(a.shows || "")}</p>
     ${li("what it shows", a.observations)}${li("readable", a.readable)}${li("not visible", a.hidden)}${li("photo quality", a.issues)}
     <p class="sec">(where it belongs)</p><select id="move"><option value="auto">Let the copilot decide</option><option value="none" ${a.subject && !now.length ? "selected" : ""}>Nowhere</option>
       ${slots.map(s => `<option value="${s.id}" ${now[0] === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select>
     <div class="dlg-row"><button class="btn ghost" data-act="close-photo">Close</button><button class="btn ink" data-act="move" data-id="${pid}">Save</button></div></div></div>`;
   $("#lightbox").showModal();
+  if (document.activeElement) document.activeElement.blur();
+  $("#lightbox").scrollTop = 0; $(".lbside").scrollTop = 0;
 }
 function homeownerMessage() {
   const op = stillOpen().filter(f => item(f).status === "missing"), ph = op.filter(f => f.type === "Image"), qs = op.filter(f => f.type !== "Image");
@@ -529,7 +534,7 @@ async function heard(r) {
   await load(true);
   const first = (r.changed || [])[0], at = first && whereIs(first.field);
   say(r.reply || "Got it", r.text);
-  if (at && scene() === "review") { flashId = first.field; go(at, true); } else render();
+  if (at && scene() === "review" && R.a !== "needs") { flashId = first.field; go(at, true); } else render();  // in the queue: stay, the next decision comes up
 }
 async function newVisit(checklist) {
   try { const made = await api("/api/visits", {json: {name: "New visit", checklist: checklist || null}}); go(`#/v/${made.id}/capture`); }
