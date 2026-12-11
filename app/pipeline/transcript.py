@@ -47,9 +47,10 @@ ROLES_SCHEMA = {
 }
 
 
-def roles_and_scope(segments: list) -> dict:
+def roles_and_scope(segments: list, model: str | None = None) -> dict:
     with llm.span("S3 roles + scope", input={"segments": len(segments)}) as s:
-        out = llm.json_call("transcript-roles", ROLES_SYSTEM, render(segments), ROLES_SCHEMA, model=config.MODEL_FAST)
+        out = llm.json_call("transcript-roles", ROLES_SYSTEM, render(segments), ROLES_SCHEMA,
+                            model=model or config.MODEL_FAST)
         s.update(output=out)
     return out
 
@@ -112,9 +113,9 @@ def claims_for_block(cl: Checklist, block: int, segments: list, roles: dict) -> 
     return out["claims"]
 
 
-def extract(cl: Checklist, segments: list) -> dict:
+def extract(cl: Checklist, segments: list, roles_model: str | None = None) -> dict:
     """S3 then S4 for every block in parallel. Returns {roles, claims}."""
-    roles = roles_and_scope(segments)
+    roles = roles_and_scope(segments, roles_model)
     blocks = sorted({i.block for i in cl.items})
     parts = llm.parallel(lambda b: claims_for_block(cl, b, segments, roles), blocks)
     return {"roles": roles, "claims": [c for p in parts for c in p]}
@@ -204,8 +205,10 @@ def chunks(cl: Checklist, size: int) -> list:
     return out
 
 
-def extract_v3(cl: Checklist, segments: list) -> dict:
-    roles = roles_and_scope(segments)
-    work = chunks(cl, int(os.getenv("ANSWER_CHUNK", "4")))
+def extract_v3(cl: Checklist, segments: list, chunk: int | None = None, roles_model: str | None = None) -> dict:
+    """v3/v4: roles, then answers + history per chunk of items, all chunks in parallel.
+    chunk=None -> ANSWER_CHUNK (default 4, measured fastest at equal accuracy); a large chunk = one call per block (v3)."""
+    roles = roles_and_scope(segments, roles_model)
+    work = chunks(cl, chunk or int(os.getenv("ANSWER_CHUNK", "4")))
     parts = llm.parallel(lambda w: answers_for_block(cl, w[0], segments, roles, w[1]), work, workers=12)
     return {"roles": roles, "answers": [a for p in parts for a in p]}

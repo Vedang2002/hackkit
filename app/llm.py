@@ -320,3 +320,41 @@ def generate_image(prompt: str, out_path: Path, size: str = "1024x1536", model: 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_bytes(base64.b64decode(r.data[0].b64_json))
     return out_path
+
+
+# ---------------------------------------------------------------- Langfuse datasets + experiments (lab)
+def lf_client():
+    """The Langfuse client, or None without keys. Only for datasets/experiments; tracing goes through span()."""
+    if not config.LANGFUSE_ENABLED:
+        return None
+    from langfuse import get_client
+    return get_client()
+
+
+def lf_dataset(name: str, items: list[dict], description: str = "") -> None:
+    """Create or update a dataset; items: [{"id", "input", "expected_output", "metadata"}] (id makes it idempotent)."""
+    lf = lf_client()
+    if not lf:
+        return
+    try:
+        lf.create_dataset(name=name, description=description)
+    except Exception:
+        pass   # exists
+    for it in items:
+        lf.create_dataset_item(dataset_name=name, id=it["id"], input=it["input"],
+                               expected_output=it.get("expected_output"), metadata=it.get("metadata"))
+    lf.flush()
+
+
+def lf_experiment(dataset: str, name: str, task, evaluators: list, run_evaluators: list | None = None,
+                  description: str = "", metadata: dict | None = None):
+    """Run task over every item of a Langfuse dataset, score with evaluators; shows up under the dataset's runs."""
+    lf = lf_client()
+    if not lf:
+        raise RuntimeError("Langfuse keys missing")
+    ds = lf.get_dataset(dataset)
+    res = lf.run_experiment(name=name, run_name=name, description=description, data=ds.items, task=task,
+                            evaluators=evaluators, run_evaluators=run_evaluators or [], max_concurrency=3,
+                            metadata=metadata)
+    lf.flush()
+    return res
