@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Site visit copilot (frontend sandbox)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@1,6..72,400;1,6..72,500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 17 16 6l13 11" /><path d="M7 14v12h18V14" /><path d="M12 26v-7h8v7" /></svg>
+      <div>
+        <div class="brand-name">Site visit copilot</div>
+        <div class="visit-name" id="visitName">Loading visit…</div>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Screens">
+      <button role="tab" data-view="checklist" aria-selected="true">Checklist</button>
+      <button role="tab" data-view="gate" aria-selected="false">Before you leave</button>
+      <button role="tab" data-view="lab" aria-selected="false">Test results</button>
+    </nav>
+  </header>
+
+  <p class="sample-note" id="sampleNote" hidden></p>
+
+  <main>
+    <!-- Planner: checklist with the replay of the visit -->
+    <section id="view-checklist" class="view" aria-label="Checklist">
+      <div class="replay" id="replay">
+        <button class="play" id="playBtn" aria-label="Replay the visit">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path id="playIcon" d="M6 4l10 6-10 6z" /></svg>
+        </button>
+        <div class="track-wrap">
+          <div class="track" id="track" aria-hidden="true"></div>
+          <input type="range" id="scrub" min="0" max="100" step="1" value="100" aria-label="Moment in the visit">
+        </div>
+        <div class="clock"><span id="clockNow">0:00</span><span class="clock-end" id="clockEnd"></span></div>
+      </div>
+      <div class="replay-legend" id="legend"></div>
+
+      <div class="planner">
+        <div class="checklist" id="checklist"></div>
+        <aside class="evidence" id="evidence" aria-live="polite"></aside>
+      </div>
+    </section>
+
+    <!-- Consultant phone: the gate -->
+    <section id="view-gate" class="view" hidden aria-label="Before you leave">
+      <div class="phone-stage">
+        <div class="phone">
+          <div class="phone-head" id="gateHead"></div>
+          <div class="phone-body" id="gateBody"></div>
+          <div class="phone-actions">
+            <button class="capture" id="voiceBtn">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+              Hold to talk
+            </button>
+            <button class="capture" id="photoBtn">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+              Add photo
+            </button>
+          </div>
+        </div>
+        <div class="gate-side">
+          <h2>How the list is ordered</h2>
+          <p>Required answers come first, then anything that would be expensive to find out later, then things a person has to look at. The consultant hears only the top one.</p>
+          <p class="quiet">In this preview, “Got it” stands in for taking the photo or voice note.</p>
+          <button class="text-btn" id="gateReset">Start the list again</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Lab: how we know it works -->
+    <section id="view-lab" class="view" hidden aria-label="Test results">
+      <div class="lab" id="lab"></div>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

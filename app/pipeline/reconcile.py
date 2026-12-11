@@ -173,3 +173,58 @@ def _ev(c: dict) -> dict:
         return {"type": "photo", "file": c.get("file"), "what": c.get("text", ""), "kind": c["kind"]}
     return {"type": "transcript", "segments": c.get("segment_ids", []), "quote": c.get("quote", ""),
             "time": c.get("time"), "speaker": c.get("speaker"), "role": c.get("speaker_role"), "kind": c["kind"]}
+
+
+def verify_answers(cl: Checklist, answers: list, segments: list) -> tuple[dict, list]:
+    """v3: the model proposes an answer + its history per item; Python checks it.
+    - every history quote must match its cited segment, else that entry is dropped (logged)
+    - a filled answer needs at least one grounded statement supporting it, else -> needs_human
+    - support that is only about another house/person or only a consultant suggestion -> missing
+    - confidence comes from the strongest grounded kind behind the chosen value
+    Returns (state, dropped)."""
+    state, dropped = {}, []
+    for a in answers:
+        item = cl.by_id.get(a["item_id"])
+        if not item:
+            dropped.append({**a, "dropped": "unknown item id"})
+            continue
+        valid = {o["id"] for o in item.options}
+        parts = [p for p in a.get("part_ids", []) if p in valid]
+        if item.type == "Radio":
+            parts = parts[:1]
+        hist = []
+        for h in a.get("history", []):
+            segs = [i for i in h.get("segment_ids", []) if 0 <= i < len(segments)]
+            g = max((quote_matches(h.get("quote", ""), segments[i]["text"]) for i in segs), default=0.0)
+            entry = {"time": segments[min(segs)]["timeSeconds"] if segs else None, "kind": h["kind"],
+                     "label": KIND_LABEL.get(h["kind"], h["kind"]), "weight": WEIGHT.get(h["kind"], 0),
+                     "parts": [p for p in h.get("part_ids", []) if p in valid], "text": h.get("text", ""),
+                     "quote": h.get("quote", ""), "segments": segs, "role": h.get("speaker_role"),
+                     "speaker": segments[min(segs)]["speaker"] if segs else None, "source": "transcript",
+                     "grounding": round(g, 2)}
+            if g < 0.6:
+                dropped.append({"item_id": item.id, "title": item.title, "quote": h.get("quote", ""),
+                                "dropped": f"quote not found in cited segment ({g:.2f})"})
+                continue
+            hist.append(entry)
+        hist.sort(key=lambda h: h["time"] if h["time"] is not None else 1e9)
+        st = {"parts": parts, "text": a.get("text", "") if item.type == "Freetext" else "", "files": {},
+              "status": a["status"], "note": a.get("note", ""), "history": hist, "locked": False}
+        support = [h for h in hist if (not parts or set(parts) & set(h["parts"]) or item.type == "Freetext")]
+        answered = bool(parts or st["text"].strip())
+        if st["status"] == "filled" and answered:
+            if not support:
+                st["status"], st["note"] = "needs_human", ("No supporting quote found. " + st["note"]).strip()
+            elif all(h["weight"] <= 0 for h in support):
+                kinds = ", ".join(sorted({h["label"] for h in support}))
+                st.update(status="missing", parts=[], text="", note=f"Only mentioned as {kinds}.")
+        if st["status"] == "filled" and not answered:
+            st["status"] = "missing"
+        best = max((h["weight"] for h in support if h["weight"] > 0), default=0)
+        st["confidence"] = round(min(0.98, 0.4 + 0.1 * best), 2) if st["status"] == "filled" else (0.3 if st["status"] == "needs_human" else 0.0)
+        if st["status"] == "filled" and best and best <= WEIGHT["guess"]:
+            st["note"] = (st["note"] + " Based on a guess.").strip()
+        st["evidence"] = [{"type": "transcript", "segments": h["segments"], "quote": h["quote"], "time": h["time"],
+                           "speaker": h["speaker"], "role": h["role"], "kind": h["kind"]} for h in support[-3:]]
+        state[item.id] = st
+    return state, dropped

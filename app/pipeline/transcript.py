@@ -117,3 +117,77 @@ def extract(cl: Checklist, segments: list) -> dict:
     blocks = sorted({i.block for i in cl.items})
     parts = llm.parallel(lambda b: claims_for_block(cl, b, segments, roles), blocks)
     return {"roles": roles, "claims": [c for p in parts for c in p]}
+
+
+# ---------------------------------------------------------------- v3: answer + history per block
+ANSWER_SYSTEM = """You fill one section of an installer's site-visit checklist from the transcript of the home visit
+(energy consultant + homeowner). Read the whole conversation before answering: people guess, correct themselves,
+talk about other houses and other people, and the consultant makes suggestions that are not facts about the house.
+
+For EVERY item in the section return one answer:
+- part_ids: the chosen option id(s) for Radio/Checkbox (Radio: at most one). Empty if not settled.
+- text: for Freetext the answer itself (numbers with units, short). If the value was not actually given
+  (e.g. "will send it later"), leave text empty.
+- status: filled (the conversation settles it, explicitly or clearly from context), missing (not settled / not
+  discussed / only knowable from photos or documents), needs_human (evidence is only a guess or hearsay, or two
+  options are both true and the item allows only one), conflict (two credible statements disagree and nothing resolves it).
+- Items that are judged by looking at the photos themselves (e.g. photo quality) are "missing" here: photos are
+  checked in a separate step.
+- history: the statements that led to the answer, in time order, including earlier ones that were later replaced.
+  Each with segment_ids, a VERBATIM quote (3-25 words copied from that segment), the speaker_role, and kind:
+  measured | corrected | stated | wish | guess | hearsay | suggestion | other_property | other_person.
+  Empty if nothing was said.
+- note: one short sentence a planner needs (why it changed, what is uncertain), or empty.
+Never invent a value the conversation does not support.
+Speakers (from a previous step): {roles}
+Passages flagged as not about this house: {scope}"""
+
+
+def answers_schema(items) -> dict:
+    return {
+        "type": "object", "additionalProperties": False, "required": ["answers"],
+        "properties": {"answers": {"type": "array", "items": {
+            "type": "object", "additionalProperties": False,
+            "required": ["item_id", "part_ids", "text", "status", "history", "note"],
+            "properties": {
+                "item_id": {"type": "string", "enum": [i.id for i in items]},
+                "part_ids": {"type": "array", "items": {"type": "string",
+                             "enum": sorted({o["id"] for i in items for o in i.options}) or ["none"]}},
+                "text": {"type": "string"},
+                "status": {"type": "string", "enum": ["filled", "missing", "needs_human", "conflict"]},
+                "note": {"type": "string"},
+                "history": {"type": "array", "items": {
+                    "type": "object", "additionalProperties": False,
+                    "required": ["segment_ids", "quote", "speaker_role", "kind", "part_ids", "text"],
+                    "properties": {
+                        "segment_ids": {"type": "array", "items": {"type": "integer"}},
+                        "quote": {"type": "string"},
+                        "speaker_role": {"type": "string", "enum": ROLES},
+                        "kind": {"type": "string", "enum": [k for k in KINDS if k != "small_talk"]},
+                        "part_ids": {"type": "array", "items": {"type": "string",
+                                     "enum": sorted({o["id"] for i in items for o in i.options}) or ["none"]}},
+                        "text": {"type": "string"}}}},
+            }}}},
+    }
+
+
+def answers_for_block(cl: Checklist, block: int, segments: list, roles: dict) -> list:
+    items = [i for i in cl.block_items(block) if i.type in ("Radio", "Checkbox", "Freetext")]
+    if not items:
+        return []
+    system = ANSWER_SYSTEM.replace("{roles}", json.dumps(roles.get("speakers", []))) \
+                          .replace("{scope}", json.dumps(roles.get("out_of_scope", [])))
+    user = ("CHECKLIST SECTION: " + cl.blocks[block] + "\n" + json.dumps([i.brief() for i in items], ensure_ascii=False)
+            + "\n\nTRANSCRIPT\n" + render(segments))
+    with llm.span(f"S4 answers: {cl.blocks[block]} #{block}", input={"items": len(items)}) as s:
+        out = llm.json_call("transcript-answers", system, user, answers_schema(items), max_tokens=12000)
+        s.update(output={"answers": len(out["answers"]),
+                         "status": {a["item_id"][:8]: a["status"] for a in out["answers"]}})
+    return out["answers"]
+
+
+def extract_v3(cl: Checklist, segments: list) -> dict:
+    roles = roles_and_scope(segments)
+    blocks = sorted({i.block for i in cl.items})
+    parts = llm.parallel(lambda b: answers_for_block(cl, b, segments, roles), blocks)
+    return {"roles": roles, "answers": [a for p in parts for a in p]}

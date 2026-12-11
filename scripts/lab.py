@@ -32,9 +32,17 @@ def run_pipeline(cl, segments):
     return state, {"roles": ext["roles"], "claims": len(ext["claims"]), "dropped": dropped}
 
 
+def run_v3(cl, segments):
+    ext = transcript.extract_v3(cl, segments)
+    with llm.span("S5 verify answers (Python)") as s:
+        state, dropped = reconcile.verify_answers(cl, ext["answers"], segments)
+        s.update(output={"dropped": dropped, "status": {k[:8]: v["status"] for k, v in state.items()}})
+    return state, {"roles": ext["roles"], "dropped": dropped}
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--variant", choices=["pipeline", "giant"], default="pipeline")
+    ap.add_argument("--variant", choices=["pipeline", "giant", "v3"], default="pipeline")
     ap.add_argument("--name", default=None)
     ap.add_argument("--transcripts", default="1,2,3")
     a = ap.parse_args()
@@ -52,6 +60,8 @@ def main():
                       session_id=f"lab-{name}", tags=["lab", a.variant]) as root:
             if a.variant == "giant":
                 state, extra = baseline.run(cl, segments), {}
+            elif a.variant == "v3":
+                state, extra = run_v3(cl, segments)
             else:
                 state, extra = run_pipeline(cl, segments)
             sc = lab.score(cl, state, key)
