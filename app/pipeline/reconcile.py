@@ -228,3 +228,146 @@ def verify_answers(cl: Checklist, answers: list, segments: list) -> tuple[dict, 
                            "speaker": h["speaker"], "role": h["role"], "kind": h["kind"]} for h in support[-3:]]
         state[item.id] = st
     return state, dropped
+
+
+# ---------------------------------------------------------------- S6 merge photos into the conversation answers
+BLOCKING = {"blurry", "too_dark", "finger_in_frame", "wrong_subject"}   # photo can't serve its slot
+RETAKE = {"glare", "cover_closed", "label_unreadable"}  # usable, but hides something: retake before leaving
+
+
+def _photo_rank(p: dict, slot_id: str) -> tuple:
+    usable = p.get("usable", True) and not (set(p.get("issues", [])) & BLOCKING)
+    return (usable, -p["slot_ids"].index(slot_id), not (set(p.get("issues", [])) & RETAKE),
+            p.get("metrics", {}).get("sharpness", 0))
+
+
+def _new_state(item) -> dict:
+    return {"parts": [], "text": "", "files": {}, "status": "missing", "note": "", "history": [], "locked": False,
+            "confidence": 0.0, "evidence": []}
+
+
+def merge_photos(cl: Checklist, state: dict, photos: list) -> tuple[dict, list]:
+    """Python decides how photo facts (S2) combine with the conversation answers (S5).
+    - Image slots get the best photos sorted into them (up to max); empty required slot -> missing.
+    - A photo that agrees with the conversation raises confidence; one that fills an empty item fills it.
+    - Photo vs conversation disagree -> conflict, unless the conversation only guessed (photo wins, noted).
+    - Photos that disagree with each other -> conflict.
+    - Hidden things (visible=false) and high/medium observations become flags.
+    Returns (state, flags)."""
+    state = {k: {**v, "history": list(v.get("history", [])), "evidence": list(v.get("evidence", []))}
+             for k, v in state.items()}
+    flags = []
+
+    # 1. image slots
+    for item in (i for i in cl.items if i.type == "Image"):
+        st = state.setdefault(item.id, _new_state(item))
+        missing_req = []
+        for o in item.options:
+            cands = sorted((p for p in photos if o["id"] in p.get("slot_ids", [])),
+                           key=lambda p: _photo_rank(p, o["id"]), reverse=True)
+            good = [p for p in cands if _photo_rank(p, o["id"])[0]]
+            chosen = good[: o.get("max") or 1]
+            st["files"][o["id"]] = [p["file"] for p in chosen]
+            for p in chosen:
+                st["evidence"].append({"type": "photo", "file": p["file"], "slot": o["title"], "seen": p.get("seen", "")})
+                bad = sorted(set(p.get("issues", [])) & RETAKE)
+                if bad and not any(f["kind"] == "retake" and f["file"] == p["file"] for f in flags):
+                    flags.append({"severity": "medium", "kind": "retake", "item_id": item.id, "file": p["file"],
+                                  "text": f"{o['title']}: photo has {', '.join(b.replace('_', ' ') for b in bad)}. Retake before leaving."})
+            for p in cands:
+                if p not in chosen and not _photo_rank(p, o["id"])[0] and \
+                        not any(f["kind"] == "unusable_photo" and f["file"] == p["file"] for f in flags):
+                    flags.append({"severity": "low", "kind": "unusable_photo", "item_id": item.id, "file": p["file"],
+                                  "text": f"{o['title']}: photo not usable ({', '.join(p.get('issues', [])) or 'quality'})."})
+            if o.get("required") and not chosen:
+                missing_req.append(o["title"])
+        n = sum(len(v) for v in st["files"].values())
+        if missing_req:
+            st.update(status="missing", note="No photo yet: " + "; ".join(missing_req))
+        elif n:
+            st.update(status="filled", confidence=0.9, note="")
+        else:
+            st.update(status="missing", note="No photo yet.")
+
+    # 2. facts read off photos
+    by_item: dict[str, list] = {}
+    for p in photos:
+        for f in p.get("facts", []):
+            by_item.setdefault(f["item_id"], []).append({**f, "file": p["file"]})
+    for item_id, facts in by_item.items():
+        item = cl.by_id.get(item_id)
+        if not item or item.type == "Image":
+            continue
+        st = state.setdefault(item_id, _new_state(item))
+        valid = {o["id"] for o in item.options}
+        seen = []
+        for f in facts:
+            parts = [x for x in f["part_ids"] if x in valid]
+            if item.type == "Radio":
+                parts = parts[:1]
+            entry = {"time": None, "kind": "photo", "label": "seen on photo", "weight": 6, "parts": parts,
+                     "text": f["text"] if item.type == "Freetext" else "", "quote": f["what_i_see"], "segments": [],
+                     "role": None, "speaker": None, "source": "photo", "file": f["file"], "grounding": 1.0}
+            if not f["visible"]:
+                if st["status"] != "filled" and not any(x["kind"] == "hidden" and x["item_id"] == item_id for x in flags):
+                    flags.append({"severity": "high" if item.required else "medium", "kind": "hidden", "item_id": item_id,
+                                  "file": f["file"], "text": f"{item.title}: not visible on photo. {f['what_i_see']}"})
+                continue
+            if item.type in ("Radio", "Checkbox") and not parts:
+                continue
+            if item.type == "Freetext" and not entry["text"].strip():
+                continue
+            st["history"].append(entry)
+            seen.append(entry)
+        if not seen or st.get("locked"):
+            continue
+        if item.type == "Checkbox":   # several things can be true at once: photos add up
+            pv = sorted({x for e in seen for x in e["parts"]})
+            added = [x for x in pv if x not in st["parts"]]
+            if added:
+                st.update(parts=sorted(set(st["parts"]) | set(pv)), status="filled",
+                          confidence=max(st.get("confidence", 0), 0.9),
+                          note=(st["note"] + " Photo adds: " + ", ".join(item.option_text(x) for x in added) + ".").strip())
+            st["evidence"] += [{"type": "photo", "file": e["file"], "seen": e["quote"]} for e in seen]
+            continue
+        photo_vals = {tuple(sorted(e["parts"])) for e in seen} if item.type != "Freetext" else set()
+        if len(photo_vals) > 1:
+            names = " vs ".join(", ".join(item.option_text(x) for x in v) for v in photo_vals)
+            files = ", ".join(sorted({e["file"][23:29] for e in seen}))
+            st.update(status="conflict", confidence=0.3, note=f"Photos disagree: {names}. Same roof/object, or a second one?")
+            flags.append({"severity": "high", "kind": "conflict", "item_id": item_id, "file": seen[-1]["file"],
+                          "text": f"{item.title}: photos disagree ({names}). Check if a second building or roof is involved."})
+            st["evidence"] += [{"type": "photo", "file": e["file"], "seen": e["quote"]} for e in seen]
+            continue
+        if item.type == "Freetext":
+            if st["status"] != "filled" or not st["text"].strip():
+                st.update(text=seen[0]["text"], status="filled", confidence=0.95, note="From photo.")
+            st["evidence"] += [{"type": "photo", "file": e["file"], "seen": e["quote"]} for e in seen]
+            continue
+        pv = list(next(iter(photo_vals)))
+        talk = [h for h in st["history"] if h.get("source") != "photo" and h["weight"] > 0 and h["parts"]]
+        strongest = max((h["weight"] for h in talk), default=0)
+        if st["status"] != "filled" or not st["parts"]:
+            st.update(parts=pv, status="filled", confidence=0.95, note="From photo; not said in the conversation.")
+        elif set(st["parts"]) == set(pv):
+            st.update(confidence=0.98, note=(st["note"] + " Photo confirms.").strip())
+        elif strongest <= WEIGHT["guess"]:
+            said = ", ".join(item.option_text(x) for x in st["parts"])
+            st.update(parts=pv, confidence=0.9, note=f"Photo overrides a guess in the conversation ({said}).")
+        else:
+            said = ", ".join(item.option_text(x) for x in st["parts"])
+            shown = ", ".join(item.option_text(x) for x in pv)
+            st.update(status="conflict", confidence=0.3, note=f"Conversation says {said}; photo shows {shown}.")
+            flags.append({"severity": "high", "kind": "conflict", "item_id": item_id, "file": seen[0]["file"],
+                          "text": f"{item.title}: conversation says {said}, photo shows {shown}."})
+        st["evidence"] += [{"type": "photo", "file": e["file"], "seen": e["quote"]} for e in seen]
+
+    # 3. what an installer would flag
+    for p in photos:
+        for o in p.get("observations", []):
+            if o["severity"] in ("high", "medium"):
+                flags.append({"severity": o["severity"], "kind": "observation", "item_id": None, "file": p["file"],
+                              "text": o["text"]})
+    order = {"high": 0, "medium": 1, "low": 2}
+    flags.sort(key=lambda f: order[f["severity"]])
+    return state, flags

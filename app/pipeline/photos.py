@@ -62,3 +62,72 @@ def sort_photo(cl: Checklist, path: Path, model: str | None = None) -> dict:
         s.update(output=out)
     out["file"] = path.name
     return out
+
+
+# ---------------------------------------------------------------- S2 facts read off the photo
+FACTS_SYSTEM = """You look at one photo from a home site visit (solar / battery / heat pump) and report only what is
+VISIBLE. The photo was sorted into: {slots}. Below are the checklist items this photo could answer.
+- facts: one per item the photo actually answers. part_ids for Radio/Checkbox options, text for Freetext
+  (exact numbers/labels as printed). visible=true only if you can really see it. If something that matters is
+  hidden (cover closed, label unreadable, cut off), add a fact with visible=false and say what is hidden in what_i_see.
+- observations: things an experienced installer would flag for the planner even if no item asks for them:
+  e.g. old meter cabinet (wooden board, screw-in fuses, no free meter space), corrugated fibre-cement roof sheets
+  (possible asbestos), closed cover hiding the main fuse, damage, moisture, tight access, obstacles on the roof
+  (chimney, skylight, dormer, dish), existing PV / solar thermal / wallbox. severity: high (cost or safety risk,
+  can block installation), medium (affects planning), low (good to know). Empty if nothing.
+Never guess beyond the pixels."""
+
+
+def facts_schema(items) -> dict:
+    parts = sorted({o["id"] for i in items for o in i.options}) or ["none"]
+    return {"type": "object", "additionalProperties": False, "required": ["facts", "observations"],
+            "properties": {
+                "facts": {"type": "array", "items": {
+                    "type": "object", "additionalProperties": False,
+                    "required": ["item_id", "part_ids", "text", "visible", "what_i_see"],
+                    "properties": {"item_id": {"type": "string", "enum": [i.id for i in items] or ["none"]},
+                                   "part_ids": {"type": "array", "items": {"type": "string", "enum": parts}},
+                                   "text": {"type": "string"}, "visible": {"type": "boolean"},
+                                   "what_i_see": {"type": "string"}}}},
+                "observations": {"type": "array", "items": {
+                    "type": "object", "additionalProperties": False, "required": ["severity", "text"],
+                    "properties": {"severity": {"type": "string", "enum": ["high", "medium", "low"]},
+                                   "text": {"type": "string"}}}}}}
+
+
+def items_for_slots(cl: Checklist, slot_ids: list) -> list:
+    """The questions a photo in these slots can answer: the choice/text items of the same segment(s), else block(s)."""
+    slot_items = {s["item_id"] for s in cl.slots() if s["slot_id"] in slot_ids}
+    segs = {(cl.by_id[i].block, cl.by_id[i].segment) for i in slot_items}
+    items = [i for i in cl.items if (i.block, i.segment) in segs and i.type in ("Radio", "Checkbox", "Freetext")]
+    if not items:
+        blocks = {b for b, _ in segs}
+        items = [i for i in cl.items if i.block in blocks and i.type in ("Radio", "Checkbox", "Freetext")]
+    return items
+
+
+def photo_facts(cl: Checklist, path: Path, sorted_: dict) -> dict:
+    items = items_for_slots(cl, sorted_["slot_ids"])
+    slot_names = [s["what"] for s in cl.slots() if s["slot_id"] in sorted_["slot_ids"]] or ["no slot"]
+    system = FACTS_SYSTEM.replace("{slots}", ", ".join(slot_names))
+    user = [{"type": "text", "text": "ITEMS\n" + json.dumps([i.brief() for i in items], ensure_ascii=False)},
+            llm.image_part(path, "high")]
+    with llm.span(f"S2 facts: {path.name}", input={"photo": path.name, "slots": slot_names, "items": len(items)}) as s:
+        out = llm.json_call("photo-facts", system, user, facts_schema(items), max_tokens=3000)
+        s.update(output=out)
+    valid = {i.id for i in items}
+    out["facts"] = [f for f in out["facts"] if f["item_id"] in valid]
+    out["file"] = path.name
+    return out
+
+
+def process(cl: Checklist, paths: list) -> list:
+    """S1 for all photos, then S2 for the usable ones. Parallel, keeps Langfuse nesting."""
+    sorted_all = llm.parallel(lambda p: sort_photo(cl, p), paths, workers=8)
+    by_name = {p.name: p for p in paths}
+
+    def facts(s):
+        if not s["slot_ids"] and "wrong_subject" in s["issues"]:
+            return {**s, "facts": [], "observations": []}
+        return {**s, **photo_facts(cl, by_name[s["file"]], s)}
+    return llm.parallel(facts, sorted_all, workers=8)
