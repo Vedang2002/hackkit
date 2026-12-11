@@ -28,6 +28,8 @@ Identify each speaker's role from what they say (not from the label order).
 Then list passages that are NOT about this house and this household's plans: talk about another property the
 homeowner owns, a neighbour's or relative's house, a reference video or story about another customer, the
 consultant's other projects, or pure small talk. Only list passages that could be mistaken for facts about this house.
+Anything on or in THIS building is about this house, also when it belongs to a tenant, another flat or another
+occupant of the same building: do not list it.
 Segment numbers are the [n] at the start of each line."""
 
 ROLES_SCHEMA = {
@@ -144,6 +146,10 @@ For EVERY item in the section return one answer:
   measured | corrected | stated | wish | guess | hearsay | suggestion | other_property | other_person.
   Empty if nothing was said.
 - note: one short sentence a planner needs (why it changed, what is uncertain), or empty.
+- A number or identifier answers only the question about the object it was read from. A number read off a
+  different object (even a neighbouring or enclosing one) does not answer the question: leave that item missing.
+- Equipment on or in this building counts for questions about what exists here, also when a tenant or another
+  occupant of the same building owns it. A neighbour's or relative's building does not.
 Never invent a value the conversation does not support.
 Speakers (from a previous step): {roles}
 Passages flagged as not about this house: {scope}"""

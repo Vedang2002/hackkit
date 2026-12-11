@@ -57,7 +57,8 @@ the code scores every field: correct / wrong / missed / **invented** / overconfi
 | v1: one giant prompt | 97.4 % | 0 | ~110 s | no evidence or history; baseline |
 | v2: typed claims, Python ranks | 86–87 % | 10 | ~150 s | **lost**, so we dropped it |
 | v3: answer + history per section, Python verifies | 96.6 % | 2 | ~60 s | evidence + history for every answer |
-| v4: v3 split into small parallel calls | 96.6 % | 2 | ~35 s | current |
+| v4: v3 split into small parallel calls | 96.6 % | 2 | ~35 s | |
+| v6: v4 + two reading rules found by the scenario visits (below) | 97.4 % | 2 | same calls as v4 | current |
 
 We measured instead of assuming. The giant prompt is a strong baseline on the conversation alone. Our version
 matches it, adds checked evidence and history for every answer, and handles photos, conflicts and the gate, which
@@ -78,7 +79,7 @@ Then it writes the conversation and generates the photos from that truth.
 The full pipeline (conversation + 8 photos + gate) is scored against the truth, and each trap is checked to see
 whether it was caught.
 
-20 generated visits: **97.3 % of fields right**, 11 invented answers in total, **98/100 traps caught**.
+20 generated visits: **97.4 % of fields right**, 10 invented answers in total, **99/100 traps caught**.
 8 of them were generated after the rules below were written, so nothing was tuned on them: synth-013 to 016
 (each forced to contain the two traps those rules target) score 96.8 % with 19/20 traps, and synth-017 to 020
 (random traps) score 97.4 % with 20/20.
@@ -86,7 +87,7 @@ whether it was caught.
 | Trap | Caught | | Trap | Caught |
 |---|---|---|---|---|
 | asbestos roof | 9/9 | | lookalike number | 9/9 |
-| glare unreadable | 7/7 | | never discussed | 9/10 |
+| glare unreadable | 7/7 | | never discussed | 10/10 |
 | guess then measured | 7/7 | | old meter cabinet | 10/10 |
 | hidden main fuse | 8/8 | | other property | 10/10 |
 | homeowner corrected | 9/9 | | photo contradicts talk | 8/9 |
@@ -100,9 +101,8 @@ What the misses are (we read every one):
   "replacement?" matches the key in 6/10. The generated truth itself disagrees on this item (Yes, Not sure and left open
   for the same kind of cabinet),
   so the trap counts as caught when the flag names it, like the other photo traps.
-- **Invented answers (9 in the first 16 visits):** 3 are § 14a "Module 1", where the homeowner clearly picks it but the generated key
-  says open (a key error), and 1 is the cabinet "Yes" above where the key says open. The real ones: quality-check boxes ticked from a different photo (3), a meter serial put
-  into the cabinet-number field (1), a summary written into "anything else noticeable" (1).
+- **Invented answers (8 in the first 16 visits):** 3 are § 14a "Module 1", where the homeowner clearly picks it but the generated key
+  says open (a key error), and 1 is the cabinet "Yes" above where the key says open. The real ones: quality-check boxes ticked from a different photo (3), a summary written into "anything else noticeable" (1).
 
 One rule came straight out of this test set. At first "photo contradicts talk" was caught 0/4: we flagged a conflict
 each time, but the photo was right (the homeowner said "flat tiles", and the spare tile in the photo is stamped
@@ -115,17 +115,26 @@ the expected answers written down before the pipeline ran: `python scripts/own_v
 
 | Visit | What it tests | Checks passed |
 |---|---|---|
-| Aydin | the photos know better than the homeowner | 38/40 |
-| Novak | voice notes and an email, no conversation | 29/31 |
-| Petersen | existing PV, two meters, and talk that is not about this house | 38/42 |
+| Aydin | the photos know better than the homeowner | 39/40 |
+| Novak | voice notes and an email, no conversation | 31/31 |
+| Petersen | existing PV, two meters, and talk that is not about this house | 40/42 |
 | Schmitz | flag it, don't invent it | 33/36 |
 
-**138/149 checks pass**: fields 87/93, photo in the right slot 34/37, bad photo
+**143/149 checks pass**: fields 92/93, photo in the right slot 34/37, bad photo
 recognised 4/5, warnings raised 6/6, no false warnings 2/2, other-house talk kept out 5/6.
 The Novak visit has no conversation; its voice notes and the owner's email go in as extra transcript lines (the app
-has no separate email upload). Misses we have not fixed: a tenant's balcony module mentioned in the email is read
-as "no existing PV"; when husband and wife disagree and settle it later, timing and competing offer stay empty;
-three photos land in the wrong slot.
+has no separate email upload).
+
+The first run passed 138/149 and showed two reading mistakes, which became two general rules in the prompt:
+- A meter's serial number was also written into "meter cabinet number" (the generated visits showed the same
+  mistake). Rule: a number answers only the question about the object it was read from.
+- A tenant's balcony module, mentioned in the owner's email, was treated as "another property" and the building
+  got "no existing PV". Rule: equipment on this building counts, whoever in the building owns it.
+
+Re-run on everything: scenario visits 138 → 143, Reonic's transcripts 96.6 → 97.4 %, generated visits 97.3 → 97.4 %
+with the neighbour's-house trap still caught 10/10. These rules were written after seeing these four visits, so
+their score is not a held-out number. Still open: three photos in the wrong slot, one dark photo not marked dark,
+one answer handed to a person although it was right, and one note that names the other house while excluding it.
 
 **Free-text content.** A model judges each free-text answer against the key (correct / partial / wrong), and
 Python counts the verdicts. It found that notes fields dropped facts (building age, oil quantities). One prompt
