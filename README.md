@@ -34,7 +34,7 @@ decides.
 
 | Step | Who | What |
 |---|---|---|
-| S1 sort photos | fast model + Pillow | which upload slot, quality issues (blur, glare, finger, cover closed); sharpness is measured in Python |
+| S1 sort photos | strong model (low detail) + Pillow | which upload slot, quality issues (blur, glare, finger, cover closed); sharpness is measured in Python |
 | S2 read photos | strong model | facts visible on the photo (tile type, "3 x 35 A"); what is hidden; what an installer would flag, and whether it can be fixed on site |
 | S3 speakers | fast model | who is consultant / owner / other; which passages are about another house |
 | S4 read the conversation | strong model, ~8 parallel calls | answer + typed history per item (measured, corrected, stated, wish, guess, hearsay, suggestion, other property) with quotes |
@@ -64,8 +64,9 @@ matches it, adds checked evidence and history for every answer, and handles phot
 one prompt can't.
 
 Model choice (same pipeline, Reonic's 3 transcripts): `gpt-6.2-sol` 96.6 % at $0.28 per visit; `gpt-5.5` 94 % at
-$0.81; `gpt-6.2-astra` 97.4 % at $1.02; `gpt-5.4-mini` 63 % at $0.06. We use sol for reading and mini for sorting
-and simple judgements. A full visit (30-minute conversation + 13 photos) costs about **$0.46** and takes **~40 s** without cache
+$0.81; `gpt-6.2-astra` 97.4 % at $1.02; `gpt-5.4-mini` 63 % at $0.06. We use sol for reading and for sorting photos, and mini for speaker
+roles and simple judgements. Photo sorting, measured on 96 generated photos with a known slot: sol 91 % right on
+its first choice (98 % if any of its choices counts) at $0.007 per photo, mini 75 % (82 %) at $0.003. We switched. A full visit (30-minute conversation + 13 photos) costs about **$0.46** and takes **~40 s** without cache
 (it was 94 s before we split the conversation step; measured from Langfuse traces). Adding one photo to a visit
 re-runs only that photo: ~10–20 s.
 

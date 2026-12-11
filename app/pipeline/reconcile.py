@@ -390,7 +390,9 @@ def merge_photos(cl: Checklist, state: dict, photos: list) -> tuple[dict, list]:
         for o in p.get("observations", []):
             if o.get("fix_on_site") and o["severity"] in ("high", "medium"):
                 # only the newest photo of a slot counts: a newer one either fixed it or carries its own action
-                newer = [q for q in photos[n + 1:] if set(q.get("slot_ids", [])) & set(p.get("slot_ids", []))]
+                # ... or a newer photo landed in the slot the action asks for (the retake was done)
+                target = {o.get("retake_slot")} - {None, "none", ""}
+                newer = [q for q in photos[n + 1:] if set(q.get("slot_ids", [])) & (set(p.get("slot_ids", [])) | target)]
                 flags.append({"severity": o["severity"], "kind": "fix", "item_id": None, "file": p["file"],
                               "text": o["text"], "action": o.get("action") or o["text"],
                               "resolved_by": newer[-1]["file"] if newer else None})

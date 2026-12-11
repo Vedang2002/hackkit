@@ -56,7 +56,7 @@ def sort_photo(cl: Checklist, path: Path, model: str | None = None) -> dict:
     slots = [{"id": s["slot_id"], "what": s["what"], "help": s["help"][:160], "where": s["where"]} for s in cl.slots()]
     user = [{"type": "text", "text": "SLOTS\n" + json.dumps(slots, ensure_ascii=False)}, llm.image_part(path, "low")]
     with llm.span(f"S1 sort: {path.name}", input={"photo": path.name}) as s:
-        out = llm.json_call("photo-sort", SORT_SYSTEM, user, sort_schema(cl), model=model or config.MODEL_FAST,
+        out = llm.json_call("photo-sort", SORT_SYSTEM, user, sort_schema(cl), model=model or config.MODEL,
                             max_tokens=800)
         out["metrics"] = metrics(path)
         s.update(output=out)
@@ -81,13 +81,15 @@ VISIBLE. The photo was sorted into: {slots}. Below are the checklist items this 
   consultant can fix it right now (open an unsealed cover, avoid the glare, step back, photograph the label up close).
   action is that instruction in a few words (e.g. "Remove the cover and photograph the main fuse"). If the cover is
   sealed by the grid operator, fix_on_site stays false and you say so in text. Not for general measurements or
-  extra photos of other areas. Otherwise false and action "".
+  extra photos of other areas. Otherwise false and action "". retake_slot: the upload slot the photo from that action
+  belongs in (from SLOTS), or "none".
   A cover or door the consultant opened for this photo is not a hazard; don't flag it.
 Never guess beyond the pixels."""
 
 
-def facts_schema(items) -> dict:
+def facts_schema(items, slots: list | None = None) -> dict:
     parts = sorted({o["id"] for i in items for o in i.options}) or ["none"]
+    slot_ids = ["none"] + [x["slot_id"] for x in (slots or [])]
     return {"type": "object", "additionalProperties": False, "required": ["facts", "observations"],
             "properties": {
                 "facts": {"type": "array", "items": {
@@ -99,10 +101,11 @@ def facts_schema(items) -> dict:
                                    "what_i_see": {"type": "string"}}}},
                 "observations": {"type": "array", "items": {
                     "type": "object", "additionalProperties": False,
-                    "required": ["severity", "text", "fix_on_site", "action"],
+                    "required": ["severity", "text", "fix_on_site", "action", "retake_slot"],
                     "properties": {"severity": {"type": "string", "enum": ["high", "medium", "low"]},
                                    "text": {"type": "string"}, "fix_on_site": {"type": "boolean"},
-                                   "action": {"type": "string"}}}}}}
+                                   "action": {"type": "string"},
+                                   "retake_slot": {"type": "string", "enum": slot_ids}}}}}}
 
 
 def items_for_slots(cl: Checklist, slot_ids: list) -> list:
@@ -120,10 +123,12 @@ def photo_facts(cl: Checklist, path: Path, sorted_: dict) -> dict:
     items = items_for_slots(cl, sorted_["slot_ids"])
     slot_names = [s["what"] for s in cl.slots() if s["slot_id"] in sorted_["slot_ids"]] or ["no slot"]
     system = FACTS_SYSTEM.replace("{slots}", ", ".join(slot_names))
-    user = [{"type": "text", "text": "ITEMS\n" + json.dumps([i.brief() for i in items], ensure_ascii=False)},
+    slots = cl.slots()
+    user = [{"type": "text", "text": "ITEMS\n" + json.dumps([i.brief() for i in items], ensure_ascii=False) +
+             "\n\nSLOTS\n" + json.dumps([{"id": x["slot_id"], "what": x["what"]} for x in slots], ensure_ascii=False)},
             llm.image_part(path, "high")]
     with llm.span(f"S2 facts: {path.name}", input={"photo": path.name, "slots": slot_names, "items": len(items)}) as s:
-        out = llm.json_call("photo-facts", system, user, facts_schema(items), max_tokens=3000)
+        out = llm.json_call("photo-facts", system, user, facts_schema(items, slots), max_tokens=3000)
         s.update(output=out)
     valid = {i.id for i in items}
     out["facts"] = [f for f in out["facts"] if f["item_id"] in valid]
