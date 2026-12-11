@@ -78,27 +78,29 @@ Then it writes the conversation and generates the photos from that truth.
 The full pipeline (conversation + 8 photos + gate) is scored against the truth, and each trap is checked to see
 whether it was caught.
 
-16 generated visits: **97.3 % of fields right**, 9 invented answers in total, **78/80 traps caught**.
-4 of them (synth-013 to 016) are held out: generated after the rules below were written, each forced to contain the
-two traps those rules target. Held out: 96.8 % of fields right, 2 invented, 19/20 traps (photo contradicts talk 3/4).
+20 generated visits: **97.3 % of fields right**, 11 invented answers in total, **98/100 traps caught**.
+8 of them were generated after the rules below were written, so nothing was tuned on them: synth-013 to 016
+(each forced to contain the two traps those rules target) score 96.8 % with 19/20 traps, and synth-017 to 020
+(random traps) score 97.4 % with 20/20.
 
 | Trap | Caught | | Trap | Caught |
 |---|---|---|---|---|
-| asbestos roof | 8/8 | | lookalike number | 7/7 |
-| glare unreadable | 5/5 | | never discussed | 7/8 |
-| guess then measured | 6/6 | | old meter cabinet | 8/8 |
-| hidden main fuse | 7/7 | | other property | 8/8 |
-| homeowner corrected | 6/6 | | photo contradicts talk | 7/8 |
-| late change | 3/3 | | suggestion not fact | 6/6 |
+| asbestos roof | 9/9 | | lookalike number | 9/9 |
+| glare unreadable | 7/7 | | never discussed | 9/10 |
+| guess then measured | 7/7 | | old meter cabinet | 10/10 |
+| hidden main fuse | 8/8 | | other property | 10/10 |
+| homeowner corrected | 9/9 | | photo contradicts talk | 8/9 |
+| late change | 4/4 | | suggestion not fact | 8/8 |
 
 What the misses are (we read every one):
 - **Held-out miss, synth-013:** the consultant says "same finish on the garden slope" after the homeowner's "flat
   tiles", and the reader counts that as the consultant confirming flat tiles, so the photo can't overrule it. We
   flag a conflict rather than pick a side. Left unfixed on purpose: tuning on it would spoil the held-out check.
-- **Old meter cabinet:** the photo reader flags the wooden board and screw-in fuses in 8/8 visits and ticks
-  "replacement: Yes" in 5/8. The generated truth itself disagrees on this item (Yes 4×, Not sure 2×, leave open 2×),
+- **Old meter cabinet:** the photo reader flags the wooden board and screw-in fuses in 10/10 visits; its answer to
+  "replacement?" matches the key in 6/10. The generated truth itself disagrees on this item (Yes, Not sure and left open
+  for the same kind of cabinet),
   so the trap counts as caught when the flag names it, like the other photo traps.
-- **Invented answers (9):** 3 are § 14a "Module 1", where the homeowner clearly picks it but the generated key
+- **Invented answers (9 in the first 16 visits):** 3 are § 14a "Module 1", where the homeowner clearly picks it but the generated key
   says open (a key error), and 1 is the cabinet "Yes" above where the key says open. The real ones: quality-check boxes ticked from a different photo (3), a meter serial put
   into the cabinet-number field (1), a summary written into "anything else noticeable" (1).
 
@@ -106,6 +108,24 @@ One rule came straight out of this test set. At first "photo contradicts talk" w
 each time, but the photo was right (the homeowner said "flat tiles", and the spare tile in the photo is stamped
 "Frankfurter Pfanne"). Now a photo outranks a homeowner's claim (not a consultant's measurement), and when photos
 disagree, the one taken for the question's own upload slot wins over a shed in the background: 4/4.
+
+**Four scenario visits.** The generated visits all have the same shape. These four (`tests/visits/*.zip`, also
+generated: a model wrote each conversation, an image model made the photos) each cover one unusual situation, with
+the expected answers written down before the pipeline ran: `python scripts/own_visits.py`.
+
+| Visit | What it tests | Checks passed |
+|---|---|---|
+| Aydin | the photos know better than the homeowner | 38/40 |
+| Novak | voice notes and an email, no conversation | 29/31 |
+| Petersen | existing PV, two meters, and talk that is not about this house | 38/42 |
+| Schmitz | flag it, don't invent it | 33/36 |
+
+**138/149 checks pass**: fields 87/93, photo in the right slot 34/37, bad photo
+recognised 4/5, warnings raised 6/6, no false warnings 2/2, other-house talk kept out 5/6.
+The Novak visit has no conversation; its voice notes and the owner's email go in as extra transcript lines (the app
+has no separate email upload). Misses we have not fixed: a tenant's balcony module mentioned in the email is read
+as "no existing PV"; when husband and wife disagree and settle it later, timing and competing offer stay empty;
+three photos land in the wrong slot.
 
 **Free-text content.** A model judges each free-text answer against the key (correct / partial / wrong), and
 Python counts the verdicts. It found that notes fields dropped facts (building age, oil quantities). One prompt
