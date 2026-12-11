@@ -14,6 +14,18 @@ Agents read all 3 transcripts end to end and wrote answer keys: `data/lab/answer
 
 **New thesis:** most copilots extract the *final value*. Ours tracks **how each fact is known**: measured > corrected > stated > guessed > hearsay > suggested > about another house. It also records **when the answer changed and why**, so a guess never silently becomes a fact. This is general AI rigour the overall jury understands in 10 seconds, it is graded on Reonic's own data, and the answer keys show it is the core skill this data tests.
 
+
+**Model choice (measured, Fri night; v3 on Reonic's 3 transcripts, costs from Langfuse):**
+
+| Model | Accuracy | Invented | Cost / visit (transcript) | Time |
+|---|---|---|---|---|
+| gpt-5.4-mini | 63 % | 8 | $0.06 | ~15 s |
+| gpt-5.5 | 94 % | 5 | $0.81 | ~80 s |
+| **gpt-6.2-sol** | **96.6 %** | **2** | **$0.28** | **~60 s** |
+| gpt-6.2-astra | 97.4 % | 2 | $1.02 | ~64 s |
+
+Decision: **sol for reading (transcript sections, photo facts), mini only for photo sorting** ($0.003/photo, 48 photos in 19 s). Astra's +0.8 pt is one disputed label (two tile types) at 3.6× the cost. Giant prompt on sol: $0.11 per visit, 97.4 %, but no history and no quote checks.
+
 **What v4 adds to v3:**
 - **S4 claims get a `kind`**: measured | corrected | stated | guess | hearsay | suggestion | wish | other_property | other_person | small_talk. They also get `about_this_house` and the segment time. **S6 reconcile ranks by kind, then by time**, all in Python, and keeps the **full belief history per field**.
 - **The belief timeline replay (new demo moment 1, on Reonic's own transcript):** scrub through the visit and watch fields fill and *change their mind with a reason chip*: "beaver tail (homeowner, guess, 11:40) → Frankfurt pan (consultant, correction, 11:52)". Talk about other houses greys out with "not this house". No staged data: it runs on the judges' own example.
