@@ -17,6 +17,16 @@ The copilot takes the conversation (Reonic transcript JSON or a voice note) and 
 - **"Before you leave":** a ranked list of what to fix while still on site, read aloud. The top item might be
   "Remove the cover and photograph the main fuse". It clears when a new photo shows it.
 
+Also included:
+- **Teach once, fix everywhere.** A planner corrects a field and says why. The reason becomes a lesson the copilot
+  reads on every later visit, and it is immediately re-checked on every test visit with a known answer. Example: "if
+  the roof has two tile types, take the one where the PV goes": fixed 1, broke 0 of 13 visits.
+- **Any checklist.** Upload a different Reonic-format template per visit. A German heat-pump checklist from
+  "another installer" filled from the same visit with no code change (main fuse 35 A from the photo, roof =
+  concrete tiles, timeline 3–6 months from a late change of mind).
+- **Phone page** (`/phone`): take a photo or record a voice note, see and hear the next thing to settle, and
+  watch it turn green: "Safe to leave. No second visit needed."
+
 ## How it works
 
 The pipeline uses separate steps rather than one giant prompt. Models read and judge; Python counts, checks and
@@ -67,8 +77,12 @@ Then it writes the conversation and generates the photos from that truth. The fu
 truth, and each trap is checked to see whether it was caught. Results: see `data/lab/results/synth-score.json`
 (TODO: numbers once the run finishes).
 
-**Langfuse.** Every run is traced (step tree, cost, latency). Versions v1–v4 are experiments on the dataset
-`reonic-transcripts`, scored by the same Python scorer.
+**Free-text content.** A model judges each free-text answer against the key (correct / partial / wrong), and
+Python counts the verdicts. It found that notes fields dropped facts (building age, oil quantities). One prompt
+change took free-text content from **77 % to 89 %**, with accuracy and invented answers unchanged.
+
+**Langfuse.** Every run is traced (step tree, cost, latency). Versions v1–v5 are experiments on the dataset
+`reonic-transcripts`, scored by the same Python scorer plus the free-text judge.
 
 ## Run it
 
@@ -91,6 +105,9 @@ uvicorn app.main:app --reload
 | `GET /api/visits/{id}/gate` (+ `/gate/say.mp3`) | "Before you leave" list and its spoken top item |
 | `GET /api/visits/{id}/flags` | what an installer would flag |
 | `GET /api/visits/{id}/export` | the filled checklist in Reonic's JSON format |
+| `POST /api/visits/{id}/checklist` | use a different checklist template for this visit |
+| `PATCH …/items/{item_id}` with `"teach": true` | keep the correction's reason as a lesson for every visit |
+| `POST /api/lessons/{item_id}/check` | re-run that item on all test visits with and without the lesson |
 
 Scripts:
 - `scripts/visit.py <visit.json>` runs one visit from files.
@@ -102,7 +119,7 @@ Scripts:
 
 ## Known limitations
 
-- **Freetext is scored for presence, not content.** We don't yet check that its content is right.
+- **The free-text judge is a model.** It can be lenient or strict; it never sees our pipeline's reasoning, only the key and the answer.
 - **The answer keys were written with AI help and reviewed by us**, so a few labels are debatable, e.g. a roof with two tile types.
 - **Voice notes aren't split by speaker.** Every voice-note line is labelled as the consultant.
 - **The photo test set is generated**, apart from Reonic's 48 example photos. We have not tested on real photos from a real visit.
