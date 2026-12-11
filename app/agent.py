@@ -52,6 +52,26 @@ def _trim(messages: list) -> None:
 
 
 def run_agent(run_id: int, goal: str, role_name: str = "general") -> str:
+    # One Langfuse "agent" observation per run; sub-agents (delegate) nest inside their parent's tool call.
+    session = f"run-{_root_run(run_id)}"
+    with llm.span(f"agent:{role_name}", as_type="agent", input={"goal": goal}, session_id=session,
+                  tags=[role_name]) as obs:
+        out = _run_agent(run_id, goal, role_name)
+        obs.update(output=out)
+    llm.flush()
+    return out
+
+
+def _root_run(run_id: int) -> int:
+    rid = run_id
+    while True:
+        row = store.q("SELECT parent_id FROM runs WHERE id=?", (rid,))
+        if not row or row[0]["parent_id"] is None:
+            return rid
+        rid = row[0]["parent_id"]
+
+
+def _run_agent(run_id: int, goal: str, role_name: str) -> str:
     roles = load_roles()
     role = roles.get(role_name) or roles["general"]
     store.log_step(run_id, "goal", role_name, goal)
@@ -75,7 +95,9 @@ def run_agent(run_id: int, goal: str, role_name: str = "general") -> str:
                 if b.type != "tool_use":
                     continue
                 store.log_step(run_id, "tool_call", b.name, b.input)
-                out = tools.run(b.name, b.input, run_id)
+                with llm.span(f"tool:{b.name}", as_type="tool", input=b.input) as t:
+                    out = tools.run(b.name, b.input, run_id)
+                    t.update(output=out)
                 store.log_step(run_id, "tool_result", b.name, out)
                 results.append({"type": "tool_result", "tool_use_id": b.id,
                                 "content": json.dumps(out, ensure_ascii=False, default=str)[:30000]})

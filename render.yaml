@@ -24,3 +24,9 @@ services:
         value: "120"
       - key: AUTO_RUN_ON_DROP
         value: "false"
+      - key: LANGFUSE_PUBLIC_KEY
+        sync: false
+      - key: LANGFUSE_SECRET_KEY
+        sync: false
+      - key: LANGFUSE_BASE_URL
+        value: "https://cloud.langfuse.com"

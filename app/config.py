@@ -11,10 +11,13 @@ OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 # anthropic | openai. Blank = whichever key is set (Anthropic wins if both are).
 PROVIDER = (os.getenv("LLM_PROVIDER", "").strip().lower()
             or ("openai" if OPENAI_API_KEY and not ANTHROPIC_API_KEY else "anthropic"))
-_DEFAULTS = {"anthropic": ("claude-sonnet-5-5", "claude-haiku-5-5"), "openai": ("gpt-5", "gpt-5-mini")}
+_DEFAULTS = {"anthropic": ("claude-sonnet-5-5", "claude-haiku-5-5"), "openai": ("gpt-6.2-sol", "gpt-5.4-mini")}
 MODEL = os.getenv("MODEL") or _DEFAULTS[PROVIDER][0]            # reasoning, tool use
 MODEL_FAST = os.getenv("MODEL_FAST") or _DEFAULTS[PROVIDER][1]  # bulk reading of scans / PDFs; set = MODEL if quality drops
 DRY_RUN = not (OPENAI_API_KEY if PROVIDER == "openai" else ANTHROPIC_API_KEY)  # app still runs end to end without a key
+
+# Langfuse tracing (technology partner). On when both keys are set; the SDK reads LANGFUSE_* from the environment.
+LANGFUSE_ENABLED = bool(os.getenv("LANGFUSE_PUBLIC_KEY") and os.getenv("LANGFUSE_SECRET_KEY"))
 
 DATA_DIR = Path(os.getenv("DATA_DIR", ROOT / "data"))
 DB_PATH = Path(os.getenv("DB_PATH", ROOT / "app.db"))

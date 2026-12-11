@@ -6,6 +6,7 @@ usage), so switching provider never touches agent.py or tools.py.
 import base64
 import json
 import mimetypes
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -14,13 +15,43 @@ from . import config, store
 _client = None
 if not config.DRY_RUN:
     if config.PROVIDER == "openai":
-        import openai
+        if config.LANGFUSE_ENABLED:
+            # Drop-in client: every call shows up as a generation in Langfuse (tokens, cost, latency, images).
+            from langfuse.openai import OpenAI
+        else:
+            from openai import OpenAI
 
-        _client = openai.OpenAI(api_key=config.OPENAI_API_KEY)
+        _client = OpenAI(api_key=config.OPENAI_API_KEY)
     else:
         import anthropic
 
         _client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY)
+
+
+@contextmanager
+def span(name: str, as_type: str = "span", input=None, session_id: str | None = None, tags: list | None = None):
+    """A Langfuse observation around a pipeline step (no-op without Langfuse keys). Model calls made inside it
+    nest under it. as_type: span | agent | tool | retriever | evaluator | chain. Yields obj with .update(output=...)."""
+    if not config.LANGFUSE_ENABLED:
+        yield NS(update=lambda **kw: None)
+        return
+    from langfuse import get_client, propagate_attributes
+
+    attrs = {k: v for k, v in (("session_id", session_id), ("tags", tags)) if v}
+    with get_client().start_as_current_observation(name=name, as_type=as_type, input=input) as obs:
+        if attrs:
+            with propagate_attributes(**attrs):
+                yield obs
+        else:
+            yield obs
+
+
+def flush() -> None:
+    """Send buffered traces now (scripts and the Visit Lab call this before exiting)."""
+    if config.LANGFUSE_ENABLED:
+        from langfuse import get_client
+
+        get_client().flush()
 
 
 class BudgetExceeded(RuntimeError):
