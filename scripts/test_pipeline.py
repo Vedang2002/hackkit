@@ -182,6 +182,10 @@ assert it("F13")["source"] == "human" and "beaver tail" in it("F13")["evidence"]
 assert pipeline.hear(vid, "The garden gate is locked on Sundays.")["kept_as_note"]       # anything else is kept as a note
 assert visits.load(vid)["sources"][-1]["kind"] == "voice_note" and not visits.load(vid)["sources"][-1]["read"]
 assert [x["read"] for x in visits.load(vid)["sources"]][-2:] == [True, False]            # the correction is on record, not re-read
+pipeline.set_item(vid, A["F20"], None, na=True)                                        # not applicable: allowed instead of an answer
+pipeline.sort_photos(vid)
+assert visits.load(vid)["items"][A["F20"]]["display"] == "Not applicable"
+assert visits.load(vid)["story"]["new"] >= 4 and visits.load(vid)["story"]["steps"]     # the big run is kept for the page
 print("refine OK:", st["counts"])
 
 # --- any checklist: show / hide conditions from checklist.types.ts ------------------------------------------
@@ -218,5 +222,10 @@ with TestClient(app) as c:
     assert c.put(f"/api/visits/{vid}/items/{A['F02']}", json={"value": "Yes"}).status_code == 200
     assert c.put(f"/api/visits/{vid}/items/{A['F02']}", json={"value": "Maybe"}).status_code == 400
     assert c.get(f"/api/visits/{vid}").json()["items"][A["F02"]]["display"] == "Yes"
+    assert c.put(f"/api/visits/{vid}/items/{A['F09']}", json={"na": True}).status_code == 200
+    assert c.patch(f"/api/visits/{new}", json={"name": "Renamed"}).status_code == 200
+    assert [v for v in c.get("/api/visits").json() if v["name"] == "Renamed"][0]["photos"] == 1
+    assert c.post(f"/api/visits/{new}/say?mode=note", json={"text": "Gate code is 42."}).json()["reply"] == "Note added."
+    assert isinstance(c.get("/api/eval").json(), list)
     assert len(c.get(f"/api/visits/{vid}/trace").json()) == 4 and c.get("/api/visits/nope").status_code == 404
 print("visit API OK")

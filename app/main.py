@@ -181,6 +181,11 @@ class SourceIn(BaseModel):
 
 class ValueIn(BaseModel):
     value: str | list | None = None
+    na: bool = False  # not applicable
+
+
+class NameIn(BaseModel):
+    name: str
 
 
 class SlotsIn(BaseModel):
@@ -205,7 +210,27 @@ def checklists():
 
 @app.get("/api/visits")
 def visit_list():
-    return visits.listing()
+    out = []
+    for v in visits.listing():
+        st = visits.load(v["id"]) or {}
+        out.append({**v, "stage": st.get("stage"), "counts": st.get("counts") or {}, "photos": len(st.get("photo_order") or []),
+                    "sources": len(st.get("sources") or [])})
+    return out
+
+
+@app.patch("/api/visits/{vid}")
+def visit_rename(vid: str, body: NameIn):
+    _visit(vid)
+    with visits.edit(vid) as st:
+        st["name"] = body.name.strip()[:120] or st["name"]
+    return {"ok": True}
+
+
+@app.get("/api/eval")
+def eval_results():
+    """Scores of our own test visits (written by scripts/evaluate.py), for the page that shows how we know it works."""
+    d = config.ROOT / "var" / "eval"
+    return [json.loads(p.read_text(encoding="utf-8")) for p in sorted(d.glob("*.json"))] if d.exists() else []
 
 
 @app.post("/api/visits")
@@ -295,12 +320,12 @@ def visit_run(vid: str):
 def visit_set_item(vid: str, item_id: str, body: ValueIn):
     """A correction by the user. value=null hands the field back to the pipeline."""
     try:
-        pipeline.set_item(vid, item_id, body.value)
+        pipeline.set_item(vid, item_id, body.value, na=body.na)
     except KeyError:
         raise HTTPException(404, "no such field")
     except ValueError as e:
         raise HTTPException(400, str(e))
-    if body.value is None:
+    if body.value is None and not body.na:
         _start(vid, "field handed back")
     return {"ok": True}
 
@@ -317,9 +342,12 @@ class SayIn(BaseModel):
     text: str
 
 
-def _heard(vid: str, text: str) -> dict:
+def _heard(vid: str, text: str, mode: str = "") -> dict:
     if not text.strip():
         raise HTTPException(400, "nothing was said")
+    if mode == "note":  # while capturing: keep it as a note, read it when the checklist is filled
+        visits.add_source(vid, "voice_note", "Voice note", [{"speaker": "Consultant", "text": text.strip()}])
+        return {"text": text.strip(), "changed": [], "kept_as_note": True, "reply": "Note added."}
     out = pipeline.hear(vid, text.strip())
     if out["kept_as_note"]:
         _start(vid, "voice note")
@@ -327,18 +355,18 @@ def _heard(vid: str, text: str) -> dict:
 
 
 @app.post("/api/visits/{vid}/voice")
-async def visit_voice(vid: str, request: Request):
+async def visit_voice(vid: str, request: Request, mode: str = ""):
     """Body = a short recording. It is transcribed, then treated as a correction or a note."""
     _visit(vid)
     try:
         text = llm.transcribe(await request.body(), request.headers.get("content-type") or "audio/webm")
     except Exception as e:
         raise HTTPException(502, f"could not transcribe: {e}")
-    return _heard(vid, text)
+    return _heard(vid, text, mode)
 
 
 @app.post("/api/visits/{vid}/say")
-def visit_say(vid: str, body: SayIn):
+def visit_say(vid: str, body: SayIn, mode: str = ""):
     """The same as /voice, for typed input."""
     _visit(vid)
-    return _heard(vid, body.text)
+    return _heard(vid, body.text, mode)

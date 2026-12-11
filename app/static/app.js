@@ -1,0 +1,637 @@
+/* Site Visit Copilot. Four scenes walked in order: capture → fill → review → hand over. Plain JS, no build step.
+   Every state has a URL (#/v/<visit>/<scene>/…), so a screen can be linked, reloaded and screenshotted. See docs/UI_BRIEF.md. */
+"use strict";
+const $ = (s, el = document) => el.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const I = {
+  mic: svg('<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>'),
+  cam: svg('<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>'),
+  keys: svg('<rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M8 14h8"/>'),
+  arrow: svg('<path d="M5 12h14M13 6l6 6-6 6"/>'), back: svg('<path d="M19 12H5M11 6l-6 6 6 6"/>'),
+  pen: svg('<path d="M4 20l4-1 11-11-3-3L5 16z"/>'), doc: svg('<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h6M9 16h4"/>'),
+  down: svg('<path d="M12 4v12M6 11l6 6 6-6M5 20h14"/>'), mail: svg('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>'),
+  play: svg('<path d="M8 5l11 7-11 7z"/>'), list: svg('<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/>'),
+};
+const ROLE = {consultant: "Consultant", homeowner: "Homeowner", household: "Household member", third_party: "Other person", media: "Recording"};
+const STATUS = {conflict: "Conflict", needs_human: "Check this", missing: "Missing", filled: "Filled"};
+const STEPS = [["photos", "Reading the photos"], ["speakers", "Working out who is speaking"], ["read", "Reading the conversation"],
+               ["sort", "Sorting photos into their slots"], ["verify", "Checking every answer against its evidence"],
+               ["cross", "Cross-checking photos and conversation"], ["flags", "Looking for risks"]];
+const SIM = {photos: [0, 5.2], speakers: [0, .9], read: [.9, 4.4], sort: [5.2, 5.7], verify: [5.7, 7.9], cross: [7.9, 8.9], flags: [8.9, 10.2]}, END = 10.2;
+
+let R = {scene: "home", q: {}}, V = null, LIST = [], EVAL = null, poll = 0, stale = false, uploading = 0, replay = null, flashId = null, fresh = false, lastKey = "";
+const skipped = new Set();
+const wide = () => matchMedia("(min-width:861px)").matches;
+const pad = n => String(n).padStart(2, "0");
+const short = name => name.replace(/^[A-Z]{2,3}: /, "");
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many || one + "s"}`;
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const clock = t => `${Math.floor(t / 60)}:${pad(Math.floor(t % 60))}`;
+const typing = () => { const a = document.activeElement; return !!a && $("#app").contains(a) && (a.tagName === "TEXTAREA" || a.tagName === "INPUT" || a.isContentEditable); };
+
+async function api(path, opt = {}) {
+  const init = opt.json !== undefined ? {method: opt.method || "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(opt.json)} : opt;
+  const r = await fetch(path, init);
+  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail || r.statusText);
+  return r.json();
+}
+const purl = (pid, size = "thumb") => `/api/visits/${V.id}/photos/${pid}?size=${size}`;
+function say(text, sub, err) {
+  const c = $("#caption"); c.innerHTML = esc(text) + (sub ? `<small>${esc(sub)}</small>` : ""); c.className = err ? "err" : ""; c.hidden = false;
+  c.style.animation = "none"; void c.offsetWidth; c.style.animation = "";
+  clearTimeout(say.t); say.t = setTimeout(() => c.hidden = true, err ? 7000 : 5000);
+}
+function ago(iso) {
+  const d = new Date(iso), m = Math.round((Date.now() - d) / 60000);
+  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 1440 ? `${Math.round(m / 60)} h ago` : d.toLocaleDateString("en-GB", {day: "numeric", month: "short"});
+}
+
+/* ---------- where we are ---------- */
+function parse() {
+  const [path, query = ""] = location.hash.replace(/^#\/?/, "").split("?");
+  const p = path.split("/").filter(Boolean), q = Object.fromEntries(new URLSearchParams(query));
+  if (p[0] === "v" && p[1]) return {vid: p[1], scene: p[2] || "auto", a: p[3], b: p[4], c: p[5], q};
+  return {scene: p[0] === "proof" ? "proof" : "home", q};
+}
+function go(hash, replace) { if (replace || location.hash === hash) { history.replaceState(null, "", hash); route(); } else location.hash = hash; }
+async function route() {
+  const prev = R; R = parse(); replay = null;
+  document.body.classList.toggle("nomotion", R.q.still !== undefined);
+  if (R.vid !== prev.vid) { V = null; skipped.clear(); clearTimeout(poll); document.body.classList.remove("running"); }
+  try {
+    if (R.scene === "home") LIST = await api("/api/visits");
+    if (R.scene === "proof") EVAL = await api("/api/eval");
+    if (R.vid && !V) return await load(true);
+  } catch (e) { say("The server did not answer", e.message, true); }
+  render();
+}
+async function load(force) {
+  clearTimeout(poll);
+  if (!R.vid) return;
+  try {
+    const got = await api(`/api/visits/${R.vid}?since=${force || !V ? -1 : V.version}`);
+    if (!got.unchanged) { const was = V && V.stage; V = got; fresh = fresh || (was === "running" && V.stage === "done"); changed(); }
+    else if (stale && !typing()) render();
+  } catch (e) { if (/no such visit/i.test(e.message)) return go("#/"); }
+  poll = setTimeout(load, V && V.stage === "running" ? 500 : 2500);
+}
+function changed() {
+  document.body.classList.toggle("running", V.stage === "running");
+  if (scene() === "fill" && $(".fill")) { steps(); return paintFill(); }  // update in place: the animation keeps running
+  if (typing()) { stale = true; return; }                                // never pull the page from under someone writing
+  render();
+}
+const filled = () => !!V && Object.keys(V.items).length > 0;
+function scene() {
+  if (!R.vid) return R.scene;
+  if (!V) return "loading";
+  let s = R.scene === "auto" ? (V.stage === "running" ? "fill" : filled() ? "review" : "capture") : R.scene;
+  if ((s === "review" || s === "handover") && !filled()) s = V.stage === "running" ? "fill" : "capture";
+  if (s === "fill" && !filled() && V.stage !== "running" && V.stage !== "error") s = "capture";
+  return SCENES[s] ? s : "capture";
+}
+
+/* ---------- the visit, as the screens need it ---------- */
+const item = f => V.items[f.id] || {status: "missing", value: null, display: "", evidence: [], note: ""};
+const hid = f => (V.hidden || []).includes(f.id);
+const attention = f => { const it = item(f); return it.status === "conflict" ? 0 : it.status === "needs_human" ? 1 : it.status === "missing" && f.required ? 2 : -1; };
+const stillOpen = () => V.fields.filter(f => f.fillable && !hid(f) && attention(f) >= 0).sort((a, b) => attention(a) - attention(b));
+const needs = () => stillOpen().filter(f => !skipped.has(f.id));
+function sections() {
+  const out = [];
+  for (const f of V.fields) {
+    if (hid(f)) continue;
+    let s = out[out.length - 1];
+    if (!s || s.key !== f.group) out.push(s = {key: f.group, block: f.block, name: f.segment, all: [], fields: []});
+    s.all.push(f); if (f.fillable) s.fields.push(f);
+  }
+  return out.filter(s => s.fields.length);
+}
+const whereIs = id => { const secs = sections(), i = secs.findIndex(s => s.fields.some(f => f.id === id)); return i < 0 ? null : `#/v/${V.id}/review/s/${i}/${id}`; };
+function slotOf(pid) {
+  for (const f of V.fields) for (const s of f.slots || []) if (((item(f).value || {})[s.id] || []).includes(pid)) return s.title;
+  return null;
+}
+
+/* ---------- frame ---------- */
+function steps() {
+  const el = $("#steps");
+  if (!R.vid || !V) { el.innerHTML = ""; return; }
+  const ok = filled(), sc = scene(), n = ok ? needs().length : 0;
+  const defs = [["capture", "Capture", true], ["fill", "Fill", ok || V.stage === "running"], ["review", "Review", ok], ["handover", "Hand over", ok]];
+  el.innerHTML = defs.map(([k, l, can], i) => `${i ? '<i class="sep"></i>' : ""}<a class="step ${sc === k ? "on" : can ? "can" : ""}" ${can ? `href="#/v/${V.id}/${k}"` : ""}>
+    <b>${pad(i + 1)}</b><span>${l}</span>${k === "review" && n && sc !== k ? `<i class="n">${n}</i>` : ""}</a>`).join("");
+}
+function render() {
+  stale = false;
+  const sc = scene(), app = $("#app"), keep = {};
+  if (R.vid && V && R.scene !== sc) { R.scene = sc; history.replaceState(null, "", `#/v/${V.id}/${sc}`); }
+  if (sc === "review" && R.a !== "needs" && R.a !== "s") { R.a = needs().length ? "needs" : "s"; R.b = "0"; history.replaceState(null, "", `#/v/${V.id}/review/${R.a}/0`); }
+  const key = [sc, R.vid, R.a, R.b].join("/"), same = key === lastKey, sameScene = lastKey.split("/")[0] === sc;
+  app.querySelectorAll("[data-keep]").forEach(e => keep[e.dataset.keep] = e.scrollTop);
+  document.body.dataset.scene = sc; lastKey = key;
+  steps();
+  $(".toplink").classList.toggle("on", sc === "proof");
+  app.innerHTML = SCENES[sc]();
+  if (sameScene) app.firstElementChild.style.animation = "none";
+  app.querySelectorAll("[data-keep]").forEach(e => { if (same || e.dataset.keep === "rail") e.scrollTop = keep[e.dataset.keep] || 0; });
+  if (same) {}
+  else if (wide()) app.scrollTop = 0; else scrollTo(0, 0);
+  $("#dock").hidden = !["capture", "review"].includes(sc);
+  if (AFTER[sc]) AFTER[sc](same);
+}
+const SCENES = {loading: () => ""}, AFTER = {};
+
+/* ---------- home ---------- */
+SCENES.home = () => {
+  const rows = LIST.map((v, i) => {
+    const c = v.counts || {}, att = (c.conflict || 0) + (c.needs_human || 0);
+    const meta = v.stage === "running" ? "Filling now" : c.filled != null ? `${c.filled} answered${att ? ` · <i>${att} to decide</i>` : ""}` : `${plural(v.photos, "photo")} · not filled yet`;
+    return `<a class="vrow" href="#/v/${v.id}"><span class="mono">${pad(i + 1)}</span><span class="nm">${esc(v.name)}</span><span class="go">${I.arrow}</span>
+      <span class="mt">${meta} · ${ago(v.updated)}</span><button class="del" data-act="del" data-id="${v.id}" aria-label="Delete this visit">×</button></a>`;
+  }).join("");
+  return `<section class="scene home">
+    <div class="hero">
+      <p class="eyebrow">(for the consultant on site, and the planner in the office)</p>
+      <div>
+        <h1>Talk and snap.<br>The checklist fills <em>itself.</em></h1>
+        <p class="lede">Photos and the conversation from a home visit go in. Out comes the filled checklist: every answer with its proof, and anything missing or contradictory flagged before you leave the house.</p>
+        <div class="cta-row"><button class="btn volt big" data-act="new">Start a visit ${I.arrow}</button><button class="link" data-act="new-with">Use a different checklist</button></div>
+      </div>
+      <div class="how">
+        <div><b>01</b><strong>Capture</strong>Photos, the conversation, voice notes.</div>
+        <div><b>02</b><strong>Fill</strong>The copilot reads all of it.</div>
+        <div><b>03</b><strong>Review</strong>Decide what it could not.</div>
+        <div><b>04</b><strong>Hand over</strong>What the planner must know.</div>
+      </div>
+    </div>
+    <aside class="recent"><span class="orb deco"><span class="core"></span></span>
+      <div><p class="eyebrow">(recent visits)</p><div style="margin-top:12px">${rows || `<p class="none">No visits yet.</p>`}</div></div></aside>
+  </section>`;
+};
+
+/* ---------- 01 capture ---------- */
+SCENES.capture = () => {
+  const talk = V.sources.filter(s => s.kind === "transcript"), notes = V.sources.filter(s => s.kind !== "transcript"), n = V.photo_order.length;
+  const news = V.photo_order.some(id => !V.photos[id].analysis) || V.sources.some(s => !s.read), busy = V.stage === "running";
+  const thumbs = V.photo_order.map(id => `<button class="pt" data-photo="${id}"><img loading="lazy" src="${purl(id)}" alt=""></button>`).join("")
+    + Array.from({length: uploading}, () => `<div class="pt up"></div>`).join("");
+  const talkHtml = talk.map(s => {
+    const last = s.segments[s.segments.length - 1], who = new Set(s.segments.map(x => x.speaker)).size;
+    return `<p class="nm">${esc(s.name)}</p><p class="mt">${s.segments.length} lines · ${Math.round((last.t || 0) / 60)} min · ${plural(who, "voice")}</p>
+      <div class="peek">${s.segments.slice(0, 7).map(x => `<b>${esc(x.speaker)}</b> ${esc(x.text)}`).join("<br>")}</div>`;
+  }).join("<br>");
+  const cta = busy ? `<a class="btn volt big" href="#/v/${V.id}/fill">Watch it fill ${I.arrow}</a>`
+    : filled() && !news ? `<a class="btn ink big" href="#/v/${V.id}/review">Back to the checklist ${I.arrow}</a>`
+    : `<button class="btn volt big" data-act="fill" ${n || V.sources.length ? "" : "disabled"}>${filled() ? "Update the checklist" : "Fill the checklist"} ${I.arrow}</button>`;
+  return `<section class="scene capture">
+    <div class="head"><p class="eyebrow">(01) capture</p>
+      <h2 class="title" contenteditable="plaintext-only" spellcheck="false" data-name>${esc(V.name)}</h2>
+      <p class="lede">Add what you saw and heard. Order and quality do not matter.</p>
+      <div class="act">${cta}<span class="mono">${plural(n, "photo")} · ${plural(talk.length, "conversation")} · ${plural(notes.length, "note")}</span></div></div>
+    <div class="lanes">
+      <article class="lane" data-drop>
+        <div class="lane-h"><h3>Photos</h3><span class="mono">${n ? pad(n) : "none yet"}</span></div>
+        <div class="pgrid">${thumbs}<button class="add" data-act="photos"><span>${I.cam}Add photos</span></button></div>
+      </article>
+      <article class="lane talk" data-drop>
+        <div class="lane-h"><h3>Conversation</h3><span class="mono">${talk.length ? "added" : "optional"}</span></div>
+        ${talkHtml || `<button class="add wide" data-act="talk"><span>${I.doc}Add the meeting transcript<br>(.json from Reonic)</span></button>`}
+      </article>
+      <article class="lane">
+        <div class="lane-h"><h3>Notes</h3><span class="mono">${notes.length ? pad(notes.length) : "optional"}</span></div>
+        ${notes.map(s => `<p class="nt">${esc(s.segments.map(x => x.text).join(" "))}</p>`).join("")}
+        <p class="hintline">Hold the orb and say what you noticed. <button class="link" data-act="type">Or type it.</button></p>
+      </article>
+    </div>
+  </section>`;
+};
+
+/* ---------- 02 fill ---------- */
+SCENES.fill = () => {
+  const n = V.photo_order.length, cols = n <= 4 ? 2 : n <= 9 ? 3 : n <= 12 ? 4 : n <= 20 ? 5 : 6;
+  return `<section class="scene fill">
+    <div class="left"><p class="eyebrow">(02) fill</p><h2 id="fh"></h2>
+      <ol class="stl">${STEPS.map(([k, l]) => `<li class="st" data-k="${k}"><i></i><span>${l}</span><span class="d"></span></li>`).join("")}</ol>
+      <div class="result">
+        <div class="nums"><div><b data-n="filled">0</b><span>answered, each with proof</span></div><div class="hot"><b data-n="you">0</b><span>for you to decide</span></div><div><b data-n="open">0</b><span>not mentioned</span></div></div>
+        <div class="cta-row" id="fcta"></div>
+      </div></div>
+    <div class="right"><div class="wall" style="--cols:${cols}">${V.photo_order.map(id => `<button class="ph" data-photo="${id}"><img src="${purl(id)}" alt=""><span class="warn" hidden></span>
+      <span class="cap"><b></b><span></span></span></button>`).join("")}</div><div class="heard" id="fheard"></div></div>
+  </section>`;
+};
+AFTER.fill = () => { if (R.q.replay !== undefined) startReplay(R.q.replay); else if (V.stage !== "running") fresh = true; paintFill(); };
+function startReplay(at) {
+  replay = {t0: performance.now(), t: at ? +at : 0, fixed: !!at};
+  const root = $(".fill"); if (root) { delete root.dataset.done; root.querySelectorAll(".ph").forEach(e => e.classList.remove("read", "scan")); }
+  const tick = () => {
+    if (!replay || replay.fixed || !$(".fill")) return;
+    replay.t = (performance.now() - replay.t0) / 1000;
+    if (replay.t > END + .25) { replay = null; fresh = true; }
+    paintFill(); if (replay) requestAnimationFrame(tick);
+  };
+  if (!replay.fixed) requestAnimationFrame(tick);
+}
+function fillModel() {
+  const order = V.photo_order, n = order.length, st = {}, read = new Set(), scan = new Set();
+  let done = false, sorted = false;
+  if (replay) {
+    const t = replay.t, rank = order.map((_, i) => i).sort((a, b) => (a * 37 + 11) % 101 - (b * 37 + 11) % 101);
+    for (const [k] of STEPS) st[k] = {status: t < SIM[k][0] ? "pending" : t < SIM[k][1] ? "running" : "done"};
+    rank.forEach((i, pos) => { const at = .9 + (pos + 1) / n * 4.2; if (t >= at) read.add(order[i]); else if (t >= at - 1.1) scan.add(order[i]); });
+    sorted = t >= SIM.sort[1]; done = t >= END;
+  } else if (V.stage === "running") {
+    for (const p of V.progress) st[p.key] = {status: p.status};
+    const reading = (st.photos || {}).status === "running";
+    for (const id of order) if (V.photos[id].analysis) read.add(id); else if (reading) scan.add(id);
+    sorted = (st.sort || {}).status === "done";
+  } else { done = filled(); sorted = true; for (const id of order) if (V.photos[id].analysis) read.add(id); }
+  const facts = Object.fromEntries((((replay || done) && V.story ? V.story.steps : V.progress) || []).map(p => [p.key, p]));
+  for (const [k] of STEPS) {
+    const s = st[k] || (st[k] = {status: done ? "done" : "pending"}), f = facts[k];
+    if (!replay && f && f.status === "error") s.status = "error";
+    if (s.status === "done" && f) {
+      const d = f.detail || "", m = k === "verify" ? d.match(/(\d+) dropped/) : k === "cross" ? d.match(/(\d+) dis/) : k === "flags" ? d.match(/(\d+) flag/) : null;
+      const what = k === "photos" ? `${n} read` : k === "verify" && m ? `${m[1]} dropped` : k === "cross" && m ? plural(+m[1], "disagreement") : k === "flags" && m ? plural(+m[1], "flag") : "";
+      s.note = [what, f.seconds != null ? `${f.seconds}s` : ""].filter(Boolean).join(" · ");
+    }
+  }
+  const on = k => st[k].status === "running", secs = V.story ? Math.round(V.story.seconds) : null;
+  const head = V.stage === "error" && !replay ? `That did not finish. <em>Try again.</em>`
+    : done ? (secs ? `The checklist filled itself in <em>${secs} seconds.</em>` : `The checklist is <em>filled.</em>`)
+    : on("photos") && (on("read") || on("speakers")) ? `Reading <em>${plural(n, "photo")}</em> and the conversation`
+    : on("photos") ? `Reading <em>${plural(n, "photo")}</em>` : on("read") || on("speakers") ? `Reading <em>the conversation</em>`
+    : on("sort") ? `Sorting photos into <em>their slots</em>` : on("verify") ? `Checking every answer against <em>its evidence</em>`
+    : on("cross") ? `Cross-checking photos <em>against</em> what was said` : on("flags") ? `Looking for what the planner <em>must know</em>` : `Starting`;
+  return {st, read, scan, done, sorted, head, known: st.speakers.status === "done"};
+}
+function paintFill() {
+  const root = $(".fill"); if (!root) return;
+  const m = fillModel();
+  root.querySelectorAll(".st").forEach(li => { const s = m.st[li.dataset.k]; li.className = "st " + s.status; li.lastElementChild.textContent = s.note || ""; });
+  root.querySelectorAll(".ph").forEach(el => {
+    const id = el.dataset.photo, rd = m.read.has(id), a = V.photos[id].analysis;
+    el.classList.toggle("read", rd); el.classList.toggle("scan", m.scan.has(id));
+    if (!rd || !a) return;
+    const slot = m.sorted ? slotOf(id) : null, cap = el.querySelector(".cap"), w = el.querySelector(".warn");
+    cap.firstElementChild.textContent = a.subject;
+    cap.lastElementChild.textContent = slot ? "→ " + slot : m.sorted ? "not placed" : ""; cap.lastElementChild.className = slot ? "" : "no";
+    w.hidden = !(a.issues || []).length; w.textContent = (a.issues || [])[0] || ""; w.classList.toggle("bad", a.usable === false);
+  });
+  if (root.dataset.head !== m.head) { root.dataset.head = m.head; const h = $("#fh"); h.innerHTML = m.head; h.style.animation = "none"; void h.offsetWidth; h.style.animation = "enter .45s var(--ease) both"; }
+  const talk = V.sources.find(s => s.kind === "transcript"), notes = V.sources.length - (talk ? 1 : 0);
+  const voices = talk && talk.roles ? Object.values(talk.roles).map(r => ROLE[r.role] || "Other").join(", ") : "";
+  $("#fheard").className = "heard" + (m.known ? " known" : "");
+  $("#fheard").innerHTML = [talk ? `<span><b>Conversation</b> · ${talk.segments.length} lines</span>` : "", voices ? `<span class="who"><b>Voices</b> · ${esc(voices)}</span>` : "",
+    notes ? `<span><b>Notes</b> · ${notes}</span>` : "", !V.photo_order.length ? `<span>No photos in this visit.</span>` : ""].join("");
+  root.classList.toggle("done", m.done);
+  if (m.done && !root.dataset.done) {
+    root.dataset.done = "1";
+    const c = V.counts || {}, q = needs().length, vals = {filled: c.filled || 0, you: stillOpen().length, open: V.fields.filter(f => f.fillable && !hid(f) && item(f).status === "missing" && !f.required).length};
+    root.querySelectorAll("[data-n]").forEach(b => count(b, vals[b.dataset.n], fresh));
+    fresh = false;
+    $("#fcta").innerHTML = `<a class="btn volt big" href="#/v/${V.id}/review">${q ? `Decide ${plural(q, "thing")}` : "Walk through the checklist"} ${I.arrow}</a>
+      <button class="link" data-act="replay">Replay</button>`;
+  } else if (V.stage === "error" && !replay) $("#fcta").innerHTML = "";
+  if (!m.done) delete root.dataset.done;
+}
+function count(el, to, animate) {
+  if (!animate || R.q.still !== undefined) { el.textContent = to; return; }
+  const t0 = performance.now(), step = now => { const p = Math.min(1, (now - t0) / 900); el.textContent = Math.round(to * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+
+/* ---------- 03 review ---------- */
+SCENES.review = () => {
+  const secs = sections(), queue = needs();
+  let rail = `<p class="eyebrow">(needs you)</p><a class="rl needs ${queue.length ? "" : "clear"} ${R.a === "needs" ? "on" : ""}" href="#/v/${V.id}/review/needs/0">
+    <b>${queue.length ? pad(queue.length) : "✓"}</b><span>${queue.length ? (queue.length === 1 ? "decision" : "decisions") + " to make" : "Nothing to decide"}</span></a>`, block = null;
+  const si = clamp(+R.b || 0, 0, secs.length - 1);
+  secs.forEach((s, i) => {
+    const b = s.block;
+    if (b !== block) { block = b; rail += `<p class="eyebrow">(${esc(s.block)})</p>`; }
+    const done = s.fields.filter(f => item(f).status === "filled").length, worst = Math.min(9, ...s.fields.map(attention).filter(a => a >= 0));
+    rail += `<a class="rl ${R.a === "s" && i === si ? "on" : ""}" href="#/v/${V.id}/review/s/${i}"><b>${pad(i + 1)}</b><span>${esc(short(s.name))}</span>
+      <span class="c">${worst < 2 ? `<i class="dot ${worst ? "a" : ""}"></i>` : ""}${done}/${s.fields.length}</span></a>`;
+  });
+  rail = `<nav class="rail" data-keep="rail">${rail}</nav>`;
+  if (R.a === "needs") return `<section class="scene review q">${rail}${queueView(queue, secs)}</section>`;
+  const sec = secs[si], done = sec.fields.filter(f => item(f).status === "filled").length, att = sec.fields.filter(f => attention(f) >= 0).length;
+  let sel = sec.fields.find(f => f.id === R.c);
+  if (!sel && wide()) sel = sec.fields.find(f => attention(f) >= 0) || sec.fields[0];
+  const sigs = sec.all.filter(f => f.type === "Signature").length;
+  const rows = sec.all.map(f => f.type === "Title" ? (short(sec.name).toLowerCase() === f.title.toLowerCase() ? "" : `<p class="grp">${esc(f.title)}</p>`) : f.fillable ? row(f, sel, si) : "").join("");
+  const prev = si > 0 ? `<a class="btn ghost" href="#/v/${V.id}/review/s/${si - 1}">${I.back} Previous</a>` : queue.length ? `<a class="btn ghost" href="#/v/${V.id}/review/needs/0">${I.back} Decisions</a>` : "<span></span>";
+  const next = si < secs.length - 1 ? `<a class="btn ink" href="#/v/${V.id}/review/s/${si + 1}"><span>Next<span class="lg">: ${esc(short(secs[si + 1].name))}</span></span> ${I.arrow}</a>` : `<a class="btn volt" href="#/v/${V.id}/handover">Hand over ${I.arrow}</a>`;
+  return `<section class="scene review">${rail}
+    <div class="mid" data-keep="mid"><p class="eyebrow">(03) review · section ${si + 1} of ${secs.length} · ${esc(sec.block)}</p><h2>${esc(sec.name)}</h2>
+      <p class="sub">${done} of ${sec.fields.length} answered${att ? ` · ${att} need you` : ""}</p>${rows}
+      ${sigs ? `<p class="sig">${I.pen}${plural(sigs, "signature")} left empty. A person signs.</p>` : ""}<div class="pager">${prev}${next}</div></div>
+    <aside class="panel ${R.c ? "open" : ""}" data-keep="panel" data-f="${sel ? sel.id : ""}">${sel ? detail(sel) : ""}</aside></section>`;
+};
+let lastShown = "";
+AFTER.review = same => {
+  const mid = $(".mid"), panel = $(".panel"), shown = R.a === "needs" ? (mid.dataset.f || "") : (panel && panel.dataset.f || "");
+  if (!same || (R.a === "needs" && shown !== lastShown)) mid.classList.add("fresh");
+  if (panel && shown !== lastShown) panel.classList.add("fresh");
+  lastShown = shown;
+  if (flashId) { const el = document.getElementById("r-" + flashId); flashId = null; if (el) { el.classList.add("flash"); el.scrollIntoView({block: "nearest"}); } }
+  const on = $(".rail .on"); if (on && !wide()) on.scrollIntoView({inline: "center", block: "nearest"});
+};
+function row(f, sel, si) {
+  const it = item(f), ids = f.type === "Image" ? Object.values(it.value || {}).flat() : [];
+  const an = it.na ? "Not applicable" : f.type === "Image" ? (ids.length ? `<span class="minis">${ids.slice(0, 5).map(id => `<img loading="lazy" src="${purl(id)}" alt="">`).join("")}${ids.length > 5 ? `<span class="more">+${ids.length - 5}</span>` : ""}</span>` : "") : esc(it.display);
+  const hint = it.source === "human" ? "you" : it.status === "conflict" ? plural((it.alternatives || []).length, "answer") : it.status === "needs_human" ? "check" : it.status === "missing" && an ? "a photo is missing" : "";
+  return `<a class="row ${sel && sel.id === f.id ? "on" : ""}" id="r-${f.id}" href="#/v/${V.id}/review/s/${si}/${f.id}"><i class="m ${it.status} ${f.required ? "req" : ""}"></i><span class="qn">${esc(f.title)}</span>
+    <span class="an ${an ? "" : f.required ? "req" : "no"}">${an || (f.required ? (f.type === "Image" ? "No photo yet" : "Missing") : "Not mentioned")}${hint ? `<small>(${hint})</small>` : ""}</span></a>`;
+}
+function tagOf(it, f) {
+  return f && f.type === "Image" && it.status === "filled" && it.source !== "human" ? `<span class="tag">placed by the copilot</span>` : it.source === "human" ? `<span class="tag you">set by you</span>` : it.status === "filled" ? `<span class="tag">filled by the copilot · ${Math.round((it.confidence || 0) * 100)}% sure</span>`
+    : `<span class="tag ${it.status}">${STATUS[it.status].toLowerCase()}</span>`;
+}
+function detail(f) {
+  const it = item(f), long = (it.display || "").length > 40;
+  const ans = f.type === "Image" ? "" : `<p class="ans ${long ? "long" : ""} ${it.display ? "" : "no"}">${esc(it.display) || (f.required ? "No answer yet" : "Not mentioned")}</p>`;
+  const why = it.note || (it.status === "missing" ? (f.type === "Image" ? "No photo of this was taken." : "Nobody said this during the visit, and no photo shows it.") : "");
+  return `<button class="close" data-act="close-panel" aria-label="Close">×</button><p class="eyebrow">(${esc(f.segment)})</p><h3>${esc(f.title)}</h3>
+    ${ans}${tagOf(it, f)}${why ? `<p class="why">${esc(why)}</p>` : ""}${evidence(it, f)}${editor(f, it)}`;
+}
+function shot(e) {
+  const p = V.photos[e.photo]; if (!p) return "";
+  return `<button class="shot" data-photo="${e.photo}"><img loading="lazy" src="${purl(e.photo, "model")}" alt=""><span class="fc"><b>${esc(p.alias)}</b>${esc(e.note || (p.analysis || {}).subject || "")}${e.superseded ? " (overruled)" : ""}</span></button>`;
+}
+function excerpt(sid, evs) {
+  const src = V.sources.find(s => s.id === sid); if (!src) return "";
+  const by = new Map(src.segments.map(s => [s.i, s])), cited = new Map(evs.map(e => [e.segment, e])), show = new Set();
+  for (const i of cited.keys()) for (const j of [i - 1, i, i + 1]) if (by.has(j)) show.add(j);
+  let last = null, h = "";
+  for (const i of [...show].sort((a, b) => a - b)) {
+    const s = by.get(i), e = cited.get(i), role = ((src.roles || {})[s.speaker] || {}).role;
+    if (last !== null && i > last + 1) h += `<div class="ln gap">⋯</div>`; last = i;
+    const who = src.kind === "transcript" ? `${ROLE[role] || s.speaker}${s.t != null ? " · " + clock(s.t) : ""}` : src.kind === "voice_note" ? "Your note" : "Message";
+    h += `<div class="ln ${e ? (e.superseded ? "old" : "cited") : ""}"><span class="w">${esc(who)}</span><q>${esc(s.text)}</q>${e && e.superseded ? `<span class="rp">replaced${e.note ? ": " + esc(e.note) : " later"}</span>` : ""}</div>`;
+  }
+  return `<div class="talkx">${h}</div>`;
+}
+function evidence(it, f) {
+  const ev = it.evidence || [], said = ev.filter(e => e.source);
+  let h = ev.filter(e => e.type === "human").map(e => `<div class="byyou">${esc(e.note)}${it.before && it.before.display ? `<small>The copilot had: ${esc(it.before.display)}</small>` : ""}</div>`).join("");
+  if (f.type !== "Image") {
+    const ph = [...new Map(ev.filter(e => e.type === "photo").map(e => [e.photo, e])).values()];
+    h += ph.slice(0, 1).map(shot).join("") + (ph.length > 1 ? `<div class="shots2">${ph.slice(1, 5).map(shot).join("")}</div>` : "");
+  }
+  for (const sid of new Set(said.map(e => e.source))) h += excerpt(sid, said.filter(e => e.source === sid));
+  return h ? `<p class="sec">(where it comes from)</p>${h}` : "";
+}
+function controls(f, it) {
+  if (f.type === "Radio" || f.type === "Checkbox") {
+    const on = f.type === "Radio" ? [it.value] : (it.value || []);
+    return `<div class="opts">${f.options.map(o => `<button class="opt ${on.includes(o.id) ? "on" : ""}" data-act="set" data-f="${f.id}" data-v="${o.id}">${esc(o.text)}</button>`).join("")}</div>`;
+  }
+  if (f.type === "Freetext") return `<textarea rows="3" data-text="${f.id}" placeholder="Type the answer, or hold the orb and say it">${esc(it.value || "")}</textarea>
+    <div class="erow"><button class="btn ink sm" data-act="save" data-f="${f.id}">Save</button></div>`;
+  return f.slots.map(s => { const ids = (it.value || {})[s.id] || [];
+    return `<div class="slot"><p class="sn">${esc(s.title)}${s.required ? " <i>*</i>" : ""}</p><div class="thumbs">${ids.map(id => { const a = V.photos[id].analysis || {};
+      return `<button class="th ${a.usable === false ? "bad" : ""}" data-photo="${id}"><img loading="lazy" src="${purl(id)}" alt=""><span class="al">${esc(V.photos[id].alias)}</span></button>`; }).join("")}
+      <button class="add" data-act="photos" data-slot="${s.id}"><span>${I.cam}${ids.length ? "Add" : "Add a photo"}</span></button></div></div>`; }).join("");
+}
+function editor(f, it) {
+  const more = it.source === "human" ? `<button class="link" data-act="reset" data-f="${f.id}">Give it back to the copilot</button>`
+    : it.status !== "filled" ? `<button class="link" data-act="na" data-f="${f.id}">Not applicable</button>` : "";
+  return `<p class="sec">(${f.type === "Image" ? "photos" : "change it"})</p>${controls(f, it)}${more ? `<div class="erow">${more}</div>` : ""}`;
+}
+const backing = a => { const said = String(a.from).split(", ").filter(x => !x.startsWith("photo ")), n = (a.photos || []).length;
+  return "says " + [n ? plural(n, "photo") : "", ...said].filter(Boolean).join(" and "); };
+function queueView(queue, secs) {
+  if (!queue.length) return `<div class="mid"><div class="clear"><span class="orb deco"><span class="core"></span></span><h2>Nothing left to decide.</h2>
+    <p class="lede">${skipped.size ? `You skipped ${plural(skipped.size, "question")}. They stay open in the hand-over.` : "Every answer has its proof. Walk through the checklist, or hand it over."}</p>
+    <div class="cta-row"><a class="btn ghost" href="#/v/${V.id}/review/s/0">Walk through the checklist</a><a class="btn volt" href="#/v/${V.id}/handover">Hand over ${I.arrow}</a></div></div></div>`;
+  const i = clamp(+R.b || 0, 0, queue.length - 1), f = queue[i], it = item(f), kind = attention(f);
+  const lead = kind === 0 ? "The sources disagree. Which one is right?" : kind === 1 ? "The copilot found an answer but is not sure of it." : f.type === "Image" ? "No photo of this was taken." : "Nobody said this during the visit.";
+  let left;
+  if (kind === 0) left = `<div class="alts">${(it.alternatives || []).map((a, j) => `<button class="alt" data-act="alt" data-f="${f.id}" data-i="${j}"><b>${esc(a.display)}</b><span class="use">use this →</span><span>${esc(backing(a))}</span><span class="tp">${(a.photos || []).slice(0, 4).map(id => `<img src="${purl(id)}" alt="">`).join("")}</span></button>`).join("")}</div>
+      <p class="why">${esc(it.note)}</p><p class="sec">(or choose yourself)</p>${controls(f, it)}`;
+  else if (kind === 1) left = `<p class="ans ${(it.display || "").length > 40 ? "long" : ""}">${esc(it.display)}</p><p class="why">${esc(it.note)}</p>
+      <div class="erow"><button class="btn volt" data-act="confirm" data-f="${f.id}">Yes, that is right</button></div><p class="sec">(or change it)</p>${controls(f, it)}`;
+  else left = `${it.note ? `<p class="why" style="margin:0 0 16px">${esc(it.note)}</p>` : ""}${controls(f, it)}<div class="erow"><button class="link" data-act="na" data-f="${f.id}">Not applicable</button></div>`;
+  const at = whereIs(f.id);
+  return `<div class="mid" data-keep="mid" data-f="${f.id}">
+    <div class="qhead"><p class="eyebrow">(03) review · decision ${i + 1} of ${queue.length}</p><span class="tag ${it.status}">${STATUS[it.status].toLowerCase()}</span>
+      ${queue.length <= 16 ? `<span class="dots">${queue.map((_, j) => `<i class="${j === i ? "on" : ""}"></i>`).join("")}</span>` : ""}</div>
+    <h2>${esc(f.title)}</h2><p class="sub">${lead} <a class="link" href="${at}">${esc(f.segment)}</a></p>
+    <div class="qgrid"><div>${left}</div><div>${evidence(it, f) || `<p class="sec">(where it comes from)</p><p class="why" style="margin:0">Nothing in the photos or the conversation.</p>`}</div></div>
+    <div class="pager"><a class="btn ghost" ${i ? `href="#/v/${V.id}/review/needs/${i - 1}"` : "disabled"}>${I.back} Back</a>
+      <span class="mono">hold the orb and say the answer</span>
+      <button class="btn ink" data-act="skip" data-f="${f.id}">${i < queue.length - 1 ? "Skip for now" : "Skip and finish"} ${I.arrow}</button></div></div>`;
+}
+
+/* ---------- 04 hand over ---------- */
+SCENES.handover = () => {
+  const c = V.counts || {}, total = (c.filled || 0) + (c.missing || 0) + (c.conflict || 0) + (c.needs_human || 0), op = stillOpen();
+  const flags = (V.flags || []).map((x, i) => ({...x, i})).filter(x => x.kind !== "conflict"), highs = flags.filter(x => x.level === "high").length;
+  const pct = n => `${(100 * (n || 0) / (total || 1)).toFixed(1)}%`;
+  return `<section class="scene hand">
+    <div class="head"><p class="eyebrow">(04) hand over · ${esc(V.name)}</p>
+      <h2>${highs ? `${plural(highs, "thing")} the planner <em>must know</em> before the offer.` : op.length ? `Almost there. ${plural(op.length, "question")} still open.` : `Ready for <em>the planner.</em>`}</h2></div>
+    <div><p class="eyebrow">(flags)</p><div style="margin-top:10px">${flags.map((x, n) => `<button class="fl ${x.level}" data-act="flag" data-i="${x.i}"><b>${pad(n + 1)}</b><p>${esc(x.text)}</p><span class="lv">${x.level}</span></button>`).join("")
+      || `<p class="why">Nothing to flag from this visit.</p>`}</div></div>
+    <div class="side">
+      <div><p class="big">${c.filled || 0}<small> of ${total} answered</small></p>
+        <div class="bar"><i style="width:${pct(c.filled)}"></i><i class="c" style="width:${pct(c.conflict)}"></i><i class="a" style="width:${pct(c.needs_human)}"></i></div></div>
+      ${op.length ? `<div><p class="eyebrow">(still open)</p><div style="margin-top:8px">${op.slice(0, 6).map(f => `<a class="still" href="${whereIs(f.id)}">${esc(f.title)}<small>${STATUS[item(f).status]} · ${esc(f.segment)}</small></a>`).join("")}
+        ${op.length > 6 ? `<a class="still" href="#/v/${V.id}/review/needs/0"><small>and ${op.length - 6} more</small></a>` : ""}</div></div>` : ""}
+      <div class="acts">${op.length ? `<button class="btn ink" data-act="ask">Ask the homeowner for what is missing ${I.mail}</button>` : ""}
+        <button class="btn ghost" data-act="export">Download the filled checklist ${I.down}</button>
+        <button class="btn ghost" data-act="trace">How this was worked out ${I.list}</button></div>
+      <div class="trace" id="trace"></div>
+    </div></section>`;
+};
+
+/* ---------- proof: our own test visits ---------- */
+SCENES.proof = () => {
+  const ev = EVAL || [], all = ev.flatMap(v => v.rows), ok = all.filter(r => r.result === "match").length;
+  return `<section class="scene proof"><div class="head"><p class="eyebrow">(how we know it works)</p>
+      <h2>${ev.length ? `${ok} of ${all.length} expected results on <em>our own test visits.</em>` : `No test visits have been run yet.`}</h2>
+      <p class="lede">There is no real data to test on, so we built complete visits where we decided the right answers first, traps included. Each row is one answer we expected. Misses are shown, not hidden.</p></div>
+    ${ev.map(v => { const bad = v.rows.filter(r => r.result !== "match"), t = v.tally;
+      return `<div class="tv"><div><p class="big">${t.match}<small> / ${v.rows.length}</small></p><p class="mono" style="margin-top:10px">${v.seconds}s · ${Math.round(v.tokens / 1000)}k tokens · ${esc(v.model)}</p>
+          <p class="mono">${t.wrong} wrong · ${t.missed} missed · ${t.invented} invented</p><a class="link" style="display:inline-block;margin-top:12px" href="#/v/${v.visit_id}/review">Open this visit</a></div>
+        <div><h3>${esc(v.name)}</h3><p class="about">${esc(v.about)}</p>
+          <div class="tr h"><span>result</span><span>what we checked</span><span>expected</span><span>got</span></div>
+          ${(bad.length ? bad : []).concat(v.rows.filter(r => r.result === "match").slice(0, bad.length ? 4 : 10)).map(r => `<div class="tr"><span class="r ${r.result}">${r.result}</span><span>${esc(r.title)}</span>
+            <span>${esc(typeof r.expected === "string" ? r.expected : r.expected === null ? "left empty" : JSON.stringify(r.expected).replace(/[{}"\[\]]/g, " "))}</span><span>${esc(r.got || "left empty")}</span></div>`).join("")}
+          <p class="mono" style="margin-top:10px">${bad.length ? `${bad.length} not matching, shown first · ` : ""}${v.rows.length} checks in total · scripts/evaluate.py</p></div></div>`; }).join("")}
+  </section>`;
+};
+
+/* ---------- photo, message, export ---------- */
+function showPhoto(pid) {
+  const p = V.photos[pid], a = p.analysis || {};
+  const slots = V.fields.flatMap(f => (f.slots || []).map(s => ({id: s.id, name: `${f.segment} · ${s.title}`})));
+  const now = slots.filter(s => V.fields.some(f => ((item(f).value || {})[s.id] || []).includes(pid))).map(s => s.id);
+  const li = (title, xs) => xs && xs.length ? `<p class="sec">(${title})</p><ul>${xs.map(x => `<li>${esc(typeof x === "string" ? x : `${x.text}${x.what ? ` · ${x.what}` : ""}`)}</li>`).join("")}</ul>` : "";
+  $("#lightboxBody").innerHTML = `<div class="lb"><img src="${purl(pid, "keep")}" alt=""><div>
+    <p class="eyebrow">(${esc(p.alias)})</p><h3>${esc(a.subject || "Not read yet")}</h3><p>${esc(a.shows || "")}</p>
+    ${li("what it shows", a.observations)}${li("readable", a.readable)}${li("not visible", a.hidden)}${li("photo quality", a.issues)}
+    <p class="sec">(where it belongs)</p><select id="move"><option value="auto">Let the copilot decide</option><option value="none" ${a.subject && !now.length ? "selected" : ""}>Nowhere</option>
+      ${slots.map(s => `<option value="${s.id}" ${now[0] === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select>
+    <div class="dlg-row"><button class="btn ghost" data-act="close-photo">Close</button><button class="btn ink" data-act="move" data-id="${pid}">Save</button></div></div></div>`;
+  $("#lightbox").showModal();
+}
+function homeownerMessage() {
+  const op = stillOpen().filter(f => item(f).status === "missing"), ph = op.filter(f => f.type === "Image"), qs = op.filter(f => f.type !== "Image");
+  return [`Hello,`, ``, `thank you for your time during our visit. To finish the planning we still need a few things from you:`, ``,
+    ...ph.flatMap(f => f.slots.filter(s => s.required && !((item(f).value || {})[s.id] || []).length).map(s => `- A photo: ${s.title}`)),
+    ...qs.map(f => `- ${f.title}`), ``, `A reply to this message is enough. Thank you!`].join("\n");
+}
+function exportJson() {
+  const items = {};
+  for (const f of V.fields) if (f.fillable && !hid(f)) { const it = item(f);
+    items[f.id] = {question: f.title, segment: f.segment, type: f.type, value: it.value, display: it.display, status: it.status, confidence: it.confidence, evidence: it.evidence, note: it.note, source: it.source || "pipeline"}; }
+  const blob = new Blob([JSON.stringify({visit: V.name, items, flags: V.flags}, null, 1)], {type: "application/json"}), a = document.createElement("a");
+  a.href = URL.createObjectURL(blob); a.download = `${V.name.replace(/[^\w]+/g, "_")}.checklist.json`; a.click(); URL.revokeObjectURL(a.href);
+}
+async function showTrace() {
+  const el = $("#trace"); if (el.innerHTML) { el.innerHTML = ""; return; }
+  const runs = await api(`/api/visits/${V.id}/trace`);
+  el.innerHTML = runs.reverse().map(r => `<b>${esc(r.trigger)}</b>` + r.steps.filter(s => !["goal"].includes(s.kind)).map(s => { let d = {}; try { d = JSON.parse(s.payload); } catch (e) {}
+    return `<div><span>${esc(s.kind)} · ${esc(s.name)}</span><span>${d.seconds != null ? d.seconds + "s" : ""}${d.input_tokens ? ` · ${((d.input_tokens + d.output_tokens) / 1000).toFixed(1)}k tokens` : ""}</span></div>`; }).join("")).join("");
+}
+
+/* ---------- doing things ---------- */
+async function setItem(id, body) {
+  try { await api(`/api/visits/${V.id}/items/${id}`, {method: "PUT", json: body}); } catch (e) { say("That did not work", e.message, true); }
+  await load(true); if (stale || !typing()) render();
+}
+async function upload(files, slot) {
+  const imgs = [...files].filter(f => f.type.startsWith("image/"));
+  if (!imgs.length) return;
+  uploading += imgs.length; if (scene() === "capture") render();
+  let i = 0;
+  const worker = async () => { while (i < imgs.length) { const f = imgs[i++];
+    try { const p = await api(`/api/visits/${V.id}/photos?name=${encodeURIComponent(f.name)}`, {method: "POST", body: f});
+          if (slot) await api(`/api/visits/${V.id}/photos/${p.id}/slots`, {method: "PUT", json: {slots: [slot]}}); }
+    catch (e) { say(`${f.name} could not be added`, e.message, true); }
+    uploading--; await load(true); } };
+  await Promise.all([worker(), worker(), worker()]);
+  if (scene() !== "capture") { await api(`/api/visits/${V.id}/run`, {method: "POST"}); say(`Reading ${plural(imgs.length, "new photo")}`); await load(true); }
+  else render();
+}
+async function addTalk(file) {
+  let d; try { d = JSON.parse(await file.text()); } catch (e) { return say("That file is not valid JSON", file.name, true); }
+  if (!Array.isArray(d.segments)) return say("That is not a meeting transcript", Array.isArray(d.blocks) ? "It looks like a checklist. Start a visit with “Use a different checklist”." : file.name, true);
+  await api(`/api/visits/${V.id}/sources`, {json: {kind: "transcript", name: d.meetingName || file.name, segments: d.segments}});
+  await load(true); render();
+}
+async function heard(r) {
+  await load(true);
+  const first = (r.changed || [])[0], at = first && whereIs(first.field);
+  say(r.reply || "Got it", r.text);
+  if (at && scene() === "review") { flashId = first.field; go(at, true); } else render();
+}
+async function newVisit(checklist) {
+  try { const made = await api("/api/visits", {json: {name: "New visit", checklist: checklist || null}}); go(`#/v/${made.id}/capture`); }
+  catch (e) { say("The visit could not be created", e.message, true); }
+}
+
+document.addEventListener("click", async e => {
+  const row = e.target.closest("a.row");
+  if (row) { e.preventDefault(); return go(row.getAttribute("href"), true); }
+  const ph = e.target.closest("[data-photo]");
+  if (ph && !e.target.closest("[data-act]")) return showPhoto(ph.dataset.photo);
+  const t = e.target.closest("[data-act]"); if (!t) return;
+  const d = t.dataset, f = d.f && V.fields.find(x => x.id === d.f), it = f && item(f);
+  switch (d.act) {
+    case "new": return newVisit();
+    case "new-with": return $("#pickChecklist").click();
+    case "del": e.preventDefault(); if (confirm("Delete this visit and its photos?")) { await api(`/api/visits/${d.id}`, {method: "DELETE"}); route(); } return;
+    case "photos": $("#pickPhotos").dataset.slot = d.slot || ""; return $("#pickPhotos").click();
+    case "talk": return $("#pickTalk").click();
+    case "type": $("#typedLabel").textContent = scene() === "capture" ? "(type a note)" : "(type a correction or a note)"; $("#typedText").value = ""; return $("#typed").showModal();
+    case "fill": await api(`/api/visits/${V.id}/run`, {method: "POST"}); fresh = false; await load(true); return go(`#/v/${V.id}/fill`);
+    case "replay": return startReplay("");
+    case "set": if (f.type === "Radio") return setItem(f.id, it.value === d.v && it.source === "human" ? {value: null} : {value: d.v});
+      { const cur = new Set(it.value || []); cur.has(d.v) ? cur.delete(d.v) : cur.add(d.v); return setItem(f.id, {value: cur.size ? [...cur] : null}); }
+    case "save": { const v = $(`[data-text="${f.id}"]`).value.trim(); document.activeElement.blur(); return setItem(f.id, {value: v || null}); }
+    case "alt": return setItem(f.id, {value: it.alternatives[+d.i].value});
+    case "confirm": return setItem(f.id, {value: it.value});
+    case "na": return setItem(f.id, {na: true});
+    case "reset": return setItem(f.id, {value: null});
+    case "skip": skipped.add(f.id); return render();
+    case "close-panel": return go(`#/v/${V.id}/review/s/${R.b}`, true);
+    case "flag": { const x = V.flags[+d.i]; if (x.fields[0] && whereIs(x.fields[0])) return go(whereIs(x.fields[0])); if (x.photos[0]) return showPhoto(x.photos[0]); return; }
+    case "ask": $("#msgText").value = homeownerMessage(); return $("#msg").showModal();
+    case "copy-msg": await navigator.clipboard.writeText($("#msgText").value).catch(() => {}); return say("Copied");
+    case "export": return exportJson();
+    case "trace": return showTrace();
+    case "close-photo": return $("#lightbox").close();
+    case "move": { const v = $("#move").value; $("#lightbox").close();
+      await api(`/api/visits/${V.id}/photos/${d.id}/slots`, {method: "PUT", json: {slots: v === "auto" ? null : v === "none" ? [] : [v]}}); await load(true); return render(); }
+  }
+});
+$("#pickPhotos").onchange = e => { upload(e.target.files, e.target.dataset.slot); e.target.value = ""; };
+$("#pickTalk").onchange = e => { if (e.target.files[0]) addTalk(e.target.files[0]); e.target.value = ""; };
+$("#pickChecklist").onchange = async e => { const file = e.target.files[0]; e.target.value = ""; if (!file) return;
+  try { const d = JSON.parse(await file.text()); if (!Array.isArray(d.blocks)) throw new Error("no blocks"); newVisit(d); } catch (x) { say("That is not a checklist file", file.name, true); } };
+$("#typed").onclose = async e => { const text = $("#typedText").value.trim(); if (e.target.returnValue !== "go" || !text) return;
+  try { heard(await api(`/api/visits/${V.id}/say${scene() === "capture" ? "?mode=note" : ""}`, {json: {text}})); } catch (x) { say("That did not work", x.message, true); } };
+document.addEventListener("focusout", async e => { const el = e.target;
+  if (el.matches && el.matches("[data-name]") && V && el.textContent.trim() && el.textContent.trim() !== V.name) { await api(`/api/visits/${V.id}`, {method: "PATCH", json: {name: el.textContent.trim()}}); load(true); } });
+document.addEventListener("keydown", e => {
+  if (e.target.matches && e.target.matches("[data-name]") && e.key === "Enter") { e.preventDefault(); e.target.blur(); }
+  if (typing() || document.querySelector("dialog[open]") || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.code === "Space" && !$("#dock").hidden) { e.preventDefault(); if (!e.repeat) startRec(); return; }
+  if (scene() !== "review" || !V) return;
+  if (R.a === "needs" && (e.key === "Enter" || /^[1-9]$/.test(e.key))) { const b = e.key === "Enter" ? $('[data-act="confirm"]') : document.querySelectorAll(".alt")[+e.key - 1]; if (b) { e.preventDefault(); b.click(); } return; }
+  const dir = {ArrowRight: 1, ArrowLeft: -1, ArrowDown: 1, ArrowUp: -1}[e.key]; if (!dir) return;
+  e.preventDefault();
+  if (R.a === "needs") { const n = needs().length, i = clamp((+R.b || 0) + dir, 0, n - 1); return go(`#/v/${V.id}/review/needs/${i}`); }
+  const secs = sections(), si = clamp(+R.b || 0, 0, secs.length - 1);
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") { const j = si + dir; return j < 0 || j >= secs.length ? (j >= secs.length ? go(`#/v/${V.id}/handover`) : null) : go(`#/v/${V.id}/review/s/${j}`); }
+  const fs = secs[si].fields, on = $(".row.on"), cur = on ? fs.findIndex(f => "r-" + f.id === on.id) : -1, nx = fs[clamp(cur + dir, 0, fs.length - 1)];
+  go(`#/v/${V.id}/review/s/${si}/${nx.id}`, true); const el = document.getElementById("r-" + nx.id); if (el) el.scrollIntoView({block: "nearest"});
+});
+document.addEventListener("keyup", e => { if (e.code === "Space") stopRec(); });
+for (const ev of ["dragover", "dragleave", "drop"]) document.addEventListener(ev, e => {
+  const lane = e.target.closest && e.target.closest("[data-drop]"); if (!lane || !e.dataTransfer) return;
+  e.preventDefault(); lane.classList.toggle("over", ev === "dragover");
+  if (ev === "drop") { const fs = [...e.dataTransfer.files]; upload(fs); const j = fs.find(f => f.name.toLowerCase().endsWith(".json")); if (j) addTalk(j); }
+});
+
+/* ---------- voice: hold the orb (or the space bar), talk, let go ---------- */
+let rec = null, chunks = [], meter = 0;
+async function startRec() {
+  if (rec || !V) return;
+  const orb = $("#orb");
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({audio: true});
+    const ctx = new (window.AudioContext || window.webkitAudioContext)(), an = ctx.createAnalyser(), buf = new Uint8Array(256);
+    ctx.createMediaStreamSource(stream).connect(an); an.fftSize = 512;
+    const level = () => { if (!rec) return; an.getByteTimeDomainData(buf); let s = 0; for (const v of buf) s += (v - 128) ** 2; orb.style.setProperty("--lvl", Math.min(1, Math.sqrt(s / buf.length) / 40).toFixed(3)); meter = requestAnimationFrame(level); };
+    rec = new MediaRecorder(stream); chunks = [];
+    rec.ondataavailable = e => chunks.push(e.data);
+    rec.onstop = async () => {
+      stream.getTracks().forEach(t => t.stop()); ctx.close(); cancelAnimationFrame(meter);
+      const blob = new Blob(chunks, {type: rec.mimeType}); rec = null; orb.classList.remove("rec"); orb.style.setProperty("--lvl", 0);
+      if (blob.size < 1500) return say("Hold the orb while you talk");
+      orb.classList.add("think"); say("Listening to that");
+      try { heard(await api(`/api/visits/${V.id}/voice${scene() === "capture" ? "?mode=note" : ""}`, {method: "POST", headers: {"Content-Type": blob.type || "audio/webm"}, body: blob})); }
+      catch (x) { say("I could not use that recording", x.message, true); }
+      orb.classList.remove("think");
+    };
+    rec.start(); orb.classList.add("rec"); level(); say("Listening", "Let go when you are done");
+  } catch (x) { say("The microphone is not available", x.message, true); }
+}
+const stopRec = () => rec && rec.state === "recording" && rec.stop();
+$("#orb").addEventListener("pointerdown", e => { e.preventDefault(); startRec(); });
+for (const ev of ["pointerup", "pointerleave", "pointercancel"]) $("#orb").addEventListener(ev, stopRec);
+
+/* ---------- start ---------- */
+$("#orb .glyph").innerHTML = I.mic; $('.dk[data-act="photos"]').innerHTML = I.cam; $('.dk[data-act="type"]').innerHTML = I.keys;
+window.addEventListener("error", e => { let b = $(".fatal"); if (!b) { b = document.createElement("div"); b.className = "fatal"; document.body.append(b); } b.textContent = `${e.message}\n${(e.filename || "").split("/").pop()}:${e.lineno}`; });
+window.addEventListener("unhandledrejection", e => say("Something went wrong", String(e.reason && e.reason.message || e.reason), true));
+window.addEventListener("hashchange", route);
+window.addEventListener("resize", () => { clearTimeout(window.rz); window.rz = setTimeout(() => { if (!typing()) render(); }, 200); });
+route();

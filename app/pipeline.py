@@ -160,7 +160,7 @@ def sort_photos(vid: str) -> None:
                         wants[a["slot"]].append((a["confidence"], p, a["why"]))
         placed = set()
         for f in comp["fields"]:
-            if f["type"] != "Image":
+            if f["type"] != "Image" or (st["items"].get(f["id"]) or {}).get("na"):
                 continue
             value, ev, empty, weak = {}, [], [], []
             for s in f["slots"]:
@@ -385,8 +385,10 @@ def _settle(f: dict, value, winners: list, note: str = "", losers: tuple = ()) -
     ev = ([e for a in winners for e in a["evidence"]]
           + [{**e, "superseded": True} for a in list(winners) + list(losers) for e in a["superseded"]]
           + [{**e, "superseded": True} for a in losers for e in a["evidence"]])
-    notes = " ".join(dict.fromkeys(n for n in [note] + [a["note"] for a in winners] if n))
     ok = min(0.99, 1 - miss) >= MIN_ANSWER_CONF and any(a["evidence"] for a in winners)
+    said = list(dict.fromkeys(n for n in [note] + [a["note"] for a in winners] if n))
+    doubts = [n for n in said if "Double-check:" in n]  # doubts about one source: outweighed when the sources agree
+    notes = " ".join([n for n in said if n not in doubts] + ([] if ok else doubts[:1]))
     return _item(f, value, "filled" if ok else "needs_human", min(0.99, 1 - miss), ev, notes)
 
 
@@ -451,7 +453,9 @@ def cross_check(vid: str, run_id: int) -> str:
                 if same:
                     same.update({"from": f'{same["from"]}, {who}', "confidence": max(same["confidence"], a["confidence"])})
                 else:
-                    options.append({"value": a["value"], "display": cl.display(f, a["value"]), "from": who, "confidence": a["confidence"]})
+                    options.append(same := {"value": a["value"], "display": cl.display(f, a["value"]), "from": who,
+                                            "confidence": a["confidence"], "photos": []})
+                same["photos"] += [e["photo"] for e in a["evidence"] if e["type"] == "photo" and e["photo"] not in same["photos"]]
             decided[f["id"]] = {**_settle(f, value, answers, why), "status": "conflict", "alternatives": options}
     with visits.edit(vid) as s2:
         if asked and "error" not in meta:
@@ -534,7 +538,9 @@ def run(vid: str, trigger: str = "manual") -> None:
     with _running[vid]:  # one run per visit at a time; later requests wait and then find only what is new
         _queued.discard(vid)
         st = visits.load(vid)
-        run_id = store.new_run(f'Fill the checklist for "{st["name"]}"', trigger, role="pipeline")
+        if not st["photo_order"] and not st["sources"]:  # nothing to read: an empty visit stays untouched
+            return
+        run_id, t0, fresh = store.new_run(f'Fill the checklist for "{st["name"]}"', trigger, role="pipeline"), time.time(), [0]
         with visits.edit(vid) as s:
             s.update(stage="running", run_id=run_id, progress=[], error=None)
             s.setdefault("runs", []).append(run_id)
@@ -544,7 +550,9 @@ def run(vid: str, trigger: str = "manual") -> None:
 
             def photo_branch():
                 with _step(vid, run_id, "photos", "Reading the photos") as info:
-                    info["detail"] = f"{read_photos(vid, run_id)} new"
+                    n = read_photos(vid, run_id)
+                    fresh[0] += n
+                    info["detail"] = f"{n} new"
                 with _step(vid, run_id, "sort", "Sorting photos into slots"):
                     sort_photos(vid)
 
@@ -552,7 +560,9 @@ def run(vid: str, trigger: str = "manual") -> None:
                 with _step(vid, run_id, "speakers", "Who is speaking") as info:
                     info["detail"] = f"{identify_speakers(vid, run_id)} new"
                 with _step(vid, run_id, "read", "Reading the conversation") as info:
-                    info["detail"] = f"{read_sources(vid, run_id)} new"
+                    n = read_sources(vid, run_id)
+                    fresh[0] += n
+                    info["detail"] = f"{n} new"
 
             with ThreadPoolExecutor(max_workers=2) as ex:  # photos and conversation do not depend on each other
                 for job in [ex.submit(photo_branch), ex.submit(text_branch)]:
@@ -568,6 +578,8 @@ def run(vid: str, trigger: str = "manual") -> None:
             with visits.edit(vid) as s:
                 s["stage"] = "done"
                 summary = json.dumps(s.get("counts", {}))
+                if fresh[0] and fresh[0] >= (s.get("story") or {}).get("new", 0):  # the run that read the most: shown in the page
+                    s["story"] = {"new": fresh[0], "seconds": round(time.time() - t0, 1), "steps": [dict(p) for p in s["progress"]]}
             store.end_run(run_id, "done", summary)
         except Exception as e:
             with visits.edit(vid) as s:
@@ -577,23 +589,30 @@ def run(vid: str, trigger: str = "manual") -> None:
 
 
 # ------------------------------------------------------------------ the user refines
-def set_item(vid: str, item_id: str, value, said: str | None = None) -> None:
-    """A human answer: it wins over every source and is never overwritten. value=None hands the field back."""
+def set_item(vid: str, item_id: str, value, said: str | None = None, na: bool = False) -> None:
+    """A human answer: it wins over every source and is never overwritten. value=None hands the field back;
+    na=True marks it not applicable (the checklist allows that instead of an answer)."""
     with visits.edit(vid) as st:
         f = cl.compile_checklist(st["checklist"])["by_id"].get(item_id)
-        if not f or f["type"] not in ("Radio", "Checkbox", "Freetext"):
+        if not f or not f["fillable"] or (f["type"] == "Image" and not na and value is not None):
             raise KeyError(item_id)
         old = st["items"].get(item_id) or {}
-        if value is None:
+        before = old.get("before") if old.get("source") == "human" else {k: old.get(k) for k in ("display", "status", "note")}
+        if na:
+            st["items"][item_id] = {**_item(f, None, "filled", 1.0, [{"type": "human", "note": "Marked not applicable", "at": store.now()}]),
+                                    "display": "Not applicable", "source": "human", "na": True, "before": before}
+        elif value is None:
             st["items"].pop(item_id, None)
             return
-        clean = cl.clean_value(f, value)
-        if clean is None:
-            raise ValueError("that value does not fit this field")
-        before = old.get("before") if old.get("source") == "human" else {k: old.get(k) for k in ("display", "status", "note")}
-        how = f'Corrected by voice: "{said}"' if said else "Set by the user"
-        st["items"][item_id] = {**_item(f, clean, "filled", 1.0, [{"type": "human", "note": how, "at": store.now()}]),
-                                "source": "human", "before": before}
+        else:
+            clean = cl.clean_value(f, value)
+            if clean is None:
+                raise ValueError("that value does not fit this field")
+            how = f'Corrected by voice: "{said}"' if said else "Set by you"
+            st["items"][item_id] = {**_item(f, clean, "filled", 1.0, [{"type": "human", "note": how, "at": store.now()}]),
+                                    "source": "human", "before": before}
+    if f["type"] == "Image":
+        sort_photos(vid)
     finalise(vid)
 
 

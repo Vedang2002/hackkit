@@ -19,3 +19,4 @@ Rules:
   a garden has shrubs, a basement is unfinished) or repeat an answer that is already on the checklist.
 - Possible asbestos: only for corrugated fibre cement sheets, never for individual roof tiles.
 - If two flags are about the same thing, merge them. Fewer, sharper flags are better: usually 2 to 5.
+- Each flag is one short sentence of at most 18 words: the finding first, then what it means for the plan.
