@@ -314,9 +314,11 @@ def current_trace_url() -> str:
     return c.get_trace_url(trace_id=tid) if tid else ""
 
 
-def generate_image(prompt: str, out_path: Path, size: str = "1024x1536", model: str = "gpt-image-2") -> Path:
-    """Text-to-image (test photos and demo posters). Saves a PNG."""
-    r = _client.images.generate(model=model, prompt=prompt, size=size, n=1)
+def generate_image(prompt: str, out_path: Path, size: str = "1024x1536", model: str = "gpt-image-2",
+                   quality: str | None = None) -> Path:
+    """Text-to-image (test photos and demo posters). Saves a PNG. quality: low|medium|high (cost) or None = default."""
+    kw = {"quality": quality} if quality else {}
+    r = _client.images.generate(model=model, prompt=prompt, size=size, n=1, **kw)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_bytes(base64.b64decode(r.data[0].b64_json))
     return out_path
