@@ -22,9 +22,18 @@ from . import checklist as cl
 from . import config, llm, photos, store, visits
 
 HERE = Path(__file__).parent
-MIN_SLOT_CONF, MIN_ANSWER_CONF, SURE_PHOTO, DUP_BITS = 0.5, 0.6, 0.75, 6
+MIN_SLOT_CONF, MIN_ANSWER_CONF, SURE_PHOTO, DUP_BITS, SHORT_SOURCE = 0.5, 0.6, 0.75, 6, 2500
 ROLES = ("consultant", "homeowner", "household", "third_party", "media")
 _running: dict[str, threading.Lock] = defaultdict(threading.Lock)
+_queued: set[str] = set()
+
+
+def request(vid: str, trigger: str = "manual") -> None:
+    """Run in the background. If a run is already waiting for this visit, it will pick up whatever is new."""
+    if vid in _queued:
+        return
+    _queued.add(vid)
+    threading.Thread(target=run, args=(vid, trigger), daemon=True).start()
 
 
 def _prompt(name: str) -> str:
@@ -262,7 +271,9 @@ def read_sources(vid: str, run_id: int) -> int:
     st = visits.load(vid)
     comp = cl.compile_checklist(st["checklist"])
     todo = [s for s in st["sources"] if not s["read"]]
-    jobs = [(src, g) for src in todo for g in cl.groups(comp)]
+    everything = [f for g in cl.groups(comp) for f in g]
+    jobs = [(src, g) for src in todo
+            for g in ([everything] if sum(len(x["text"]) for x in src["segments"]) < SHORT_SOURCE else cl.groups(comp))]
     system = _prompt("conversation")
 
     def one(job):
@@ -274,7 +285,7 @@ def read_sources(vid: str, run_id: int) -> int:
             answers = _clean_answers(llm.json_call(system, user, max_tokens=2500, meta=meta), comp, src, {f["id"] for f in group})
         except Exception as e:
             answers, meta["error"] = None, f"{type(e).__name__}: {e}"
-        store.log_step(run_id, "read", f'{src["id"]} · {group[0]["segment"]}',
+        store.log_step(run_id, "read", f'{src["id"]} · {group[0]["segment"] if len(group) < len(everything) else "all fields"}',
                        {"answers": len(answers or {}), "unverified": sum(1 for a in (answers or {}).values() if not a["evidence"]), **meta})
         return src["id"], answers
 
@@ -383,7 +394,8 @@ def cross_check(vid: str, run_id: int) -> str:
     st = visits.load(vid)
     comp = cl.compile_checklist(st["checklist"])
     label = {"photo": "the photos", **{s["id"]: f'the {s["kind"].replace("_", " ")} "{s["name"]}"' for s in st["sources"]}}
-    decided, disputes, meta = {}, [], {}
+    short = {s["id"]: {"transcript": "the conversation", "voice_note": "a voice note", "message": "a message"}[s["kind"]] for s in st["sources"]}
+    decided, disputes, meta, asked = {}, [], {}, None
     for f in (f for g in cl.groups(comp) for f in g):
         if (st["items"].get(f["id"]) or {}).get("source") == "human":
             continue
@@ -408,12 +420,16 @@ def cross_check(vid: str, run_id: int) -> str:
                     f'{a["confidence"]}). Evidence: ' + "; ".join(e.get("quote") or e.get("note") or "" for e in a["evidence"])[:500]
                     + (f' Note: {a["note"]}' if a["note"] else "") for a in answers]
             return cl.describe(f) + "\n" + "\n".join(rows)
-        try:
-            got = llm.json_call(_prompt("referee"), "\n\n".join(case(f, a) for f, a in disputes) + "\n\nDecide as JSON.",
-                                max_tokens=1500, meta=meta).get("decisions") or []
-            verdicts = {str(d.get("field", "")).strip().upper(): d for d in got if isinstance(d, dict)}
-        except Exception as e:  # no referee: every dispute stays a conflict for the human
-            meta["error"] = f"{type(e).__name__}: {e}"
+        cases = "\n\n".join(case(f, a) for f, a in disputes)
+        asked = _key(cases)
+        if (st.get("referee") or {}).get("key") == asked:  # same disagreements as last time: same decisions
+            verdicts = st["referee"]["verdicts"]
+        else:
+            try:
+                got = llm.json_call(_prompt("referee"), cases + "\n\nDecide as JSON.", max_tokens=1500, meta=meta).get("decisions") or []
+                verdicts = {str(d.get("field", "")).strip().upper(): d for d in got if isinstance(d, dict)}
+            except Exception as e:  # no referee: every dispute stays a conflict for the human
+                meta["error"] = f"{type(e).__name__}: {e}"
     for f, answers in disputes:
         d = verdicts.get(f["alias"]) or {}
         best = max(answers, key=lambda a: a["confidence"])
@@ -422,15 +438,24 @@ def cross_check(vid: str, run_id: int) -> str:
         if not backed:  # the referee may not invent a value no source supports
             value, backed = best["value"], [best]
         why = str(d.get("why") or "The sources disagree.")[:300]
-        photo_vs_said = (f["type"] in cl.CHOICE and len({a["origin"] == "photo" for a in answers}) == 2
+        said = [e.get("role") for a in answers if a["origin"] != "photo" for e in a["evidence"]]
+        photo_vs_said = (f["type"] in cl.CHOICE and bool(said) and "consultant" not in said
                          and any(a["origin"] == "photo" and a["confidence"] >= SURE_PHOTO for a in answers))
         if d.get("verdict") == "resolved" and not photo_vs_said:
             decided[f["id"]] = _settle(f, value, backed, why, tuple(a for a in answers if a not in backed))
-        else:  # a confident reading of a photo against what someone said goes to a person, with both sides
-            decided[f["id"]] = {**_settle(f, value, answers, why), "status": "conflict",
-                                "alternatives": [{"value": a["value"], "display": cl.display(f, a["value"]),
-                                                  "from": a.get("label") or label[a["origin"]], "confidence": a["confidence"]} for a in answers]}
+        else:  # a confident photo against what the customer said always goes to a person, with both sides
+            options = []  # one entry per distinct answer, with everyone who supports it
+            for a in answers:
+                who = a.get("label") or short[a["origin"]]
+                same = next((o for o in options if cl.same(f, o["value"], a["value"])), None)
+                if same:
+                    same.update({"from": f'{same["from"]}, {who}', "confidence": max(same["confidence"], a["confidence"])})
+                else:
+                    options.append({"value": a["value"], "display": cl.display(f, a["value"]), "from": who, "confidence": a["confidence"]})
+            decided[f["id"]] = {**_settle(f, value, answers, why), "status": "conflict", "alternatives": options}
     with visits.edit(vid) as s2:
+        if asked and "error" not in meta:
+            s2["referee"] = {"key": asked, "verdicts": verdicts}
         for fid, item in decided.items():
             if (s2["items"].get(fid) or {}).get("source") != "human":
                 s2["items"][fid] = item
@@ -507,6 +532,7 @@ def finalise(vid: str) -> None:
 # ------------------------------------------------------------------ run everything that is new
 def run(vid: str, trigger: str = "manual") -> None:
     with _running[vid]:  # one run per visit at a time; later requests wait and then find only what is new
+        _queued.discard(vid)
         st = visits.load(vid)
         run_id = store.new_run(f'Fill the checklist for "{st["name"]}"', trigger, role="pipeline")
         with visits.edit(vid) as s:
@@ -604,9 +630,12 @@ def hear(vid: str, text: str, run_id: int | None = None) -> dict:
         if f and f["type"] != "Image" and cl.clean_value(f, c.get("value")) is not None:
             set_item(vid, f["id"], c.get("value"), said=text)
             changed.append({"field": f["id"], "title": f["title"], "display": cl.display(f, cl.clean_value(f, c.get("value")))})
-    note = bool(data.get("keep_as_note")) or not changed
-    if note:
-        visits.add_source(vid, "voice_note", "Voice note", [{"speaker": "Consultant", "text": text}])
+    note = not changed  # nothing settled directly: read it like any other source
+    src = visits.add_source(vid, "voice_note", "Voice note", [{"speaker": "Consultant", "text": text}])
+    if changed:  # already applied: keep it on record, do not read it again
+        with visits.edit(vid) as s:
+            mine = next(x for x in s["sources"] if x["id"] == src["id"])
+            mine["read"], mine["roles"] = True, {"Consultant": {"role": "consultant", "name": ""}}
     if run_id is None:
         run_id = store.new_run(f'Voice input for "{st["name"]}"', "voice", role="pipeline")
         with visits.edit(vid) as s:

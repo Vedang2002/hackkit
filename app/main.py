@@ -195,7 +195,7 @@ def _visit(vid: str) -> dict:
 
 
 def _start(vid: str, trigger: str) -> None:
-    threading.Thread(target=pipeline.run, args=(vid, trigger), daemon=True).start()
+    pipeline.request(vid, trigger)
 
 
 @app.get("/api/checklists")

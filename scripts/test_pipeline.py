@@ -169,7 +169,7 @@ assert it("F22")["value"][S["S08"]] == [pids[2]] and it("F22")["evidence"][-1]["
 assert it("F13")["display"] == "Frankfurt pan tile" and {e["type"] for e in it("F13")["evidence"]} == {"photo", "voice_note"}
 assert it("F14")["status"] == "filled"                                                  # the new tile photo found its slot
 assert calls["photo"] - before["photo"] == 1 and calls["roles"] == before["roles"]      # only the new photo was read
-assert calls["conversation"] - before["conversation"] == len(cl.groups(comp))           # only the voice note was read
+assert calls["conversation"] - before["conversation"] == 1                              # only the voice note was read, in one call
 try:
     pipeline.set_item(vid, A["F13"], "Thatch")
     raise AssertionError("an option that does not exist must be refused")
@@ -181,6 +181,7 @@ assert got["reply"] == "Updated Tile type: Beaver tail." and not got["kept_as_no
 assert it("F13")["source"] == "human" and "beaver tail" in it("F13")["evidence"][0]["note"]
 assert pipeline.hear(vid, "The garden gate is locked on Sundays.")["kept_as_note"]       # anything else is kept as a note
 assert visits.load(vid)["sources"][-1]["kind"] == "voice_note" and not visits.load(vid)["sources"][-1]["read"]
+assert [x["read"] for x in visits.load(vid)["sources"]][-2:] == [True, False]            # the correction is on record, not re-read
 print("refine OK:", st["counts"])
 
 # --- any checklist: show / hide conditions from checklist.types.ts ------------------------------------------
