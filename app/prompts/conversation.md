@@ -46,3 +46,5 @@ Rules:
 - Free-text fields for wishes or remarks: include every point the customer called important, in a few words each.
 - Write values in the language of the checklist, dates as day month year in words ("17 March 1966").
 - Read IDs spoken letter by letter and digit by digit carefully: every spoken letter and digit, in order, once.
+- The value is the fact itself. Never write that something is unknown, not measured or still to be done
+  ("steep; not measured", "to be checked") as a value: return null with a note instead.

@@ -1,0 +1,128 @@
+{
+ "fields": {
+  "F01": null,
+  "F02": null,
+  "F03": "In 2-3 months",
+  "F04": "No",
+  "F07": "Owner and primary residence",
+  "F16": "Not sure",
+  "F17": null,
+  "F18": [
+   "Hot water storage tank"
+  ],
+  "F19": "No",
+  "F21": {
+   "contains": [
+    "200"
+   ]
+  },
+  "F22": {
+   "status": "filled"
+  },
+  "F23": {
+   "contains": [
+    "74",
+    "178"
+   ]
+  },
+  "F29": "20-50 m",
+  "F30": {
+   "contains": [
+    "garage"
+   ]
+  },
+  "F31": {
+   "contains": [
+    "1964"
+   ]
+  },
+  "F34": "Yes",
+  "F35": {
+   "contains": [
+    "6.2",
+    "SMA"
+   ]
+  },
+  "F36": {
+   "contains": [
+    "1LOG006511223344"
+   ]
+  },
+  "F39": "Single-family house",
+  "F40": {
+   "any_of": [
+    "No",
+    null
+   ]
+  },
+  "F47": {
+   "contains": [
+    "1964"
+   ]
+  },
+  "F48": "Module 2",
+  "F49": "EEBUS (digital)",
+  "F52": "Yes"
+ },
+ "photos": {
+  "01": [
+   "S02",
+   "S03",
+   "-"
+  ],
+  "02": [
+   "S07"
+  ],
+  "03": [
+   "S08"
+  ],
+  "04": [
+   "S09",
+   "S07"
+  ],
+  "05": [
+   "S10"
+  ],
+  "06": [
+   "S05"
+  ],
+  "07": [
+   "S14",
+   "S13",
+   "S17"
+  ],
+  "08": [
+   "-"
+  ],
+  "09": [
+   "S11"
+  ],
+  "10": [
+   "S15"
+  ],
+  "11": [
+   "S12"
+  ]
+ },
+ "photo_issues": {
+  "09": [
+   "finger|object"
+  ]
+ },
+ "flags": [
+  [
+   "main fuse"
+  ]
+ ],
+ "no_flags": [
+  [
+   "asbestos"
+  ]
+ ],
+ "nowhere": [
+  "Kiel",
+  "Baumarkt",
+  "9,999",
+  "9999"
+ ]
+}

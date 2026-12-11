@@ -74,6 +74,12 @@ def fake(system, user, images=None, model=None, max_tokens=0, meta=None, effort=
                                                     {"option": "No fingers, shadows or other objects in the picture", "requires": "obstruction"},
                                                     {"option": "Important areas photographed from different angles", "requires": "angles"}]}
                            for a in ("F46", "F55")] + [{"field": "F18", "options": [{"option": "Nope", "requires": "sharpness"}]}]}
+    if system.startswith("You read one text source from a home visit"):
+        calls["said"] = calls.get("said", 0) + 1
+        if "voice note" in user.split(NL)[0]:
+            return {"risks": []}
+        return {"risks": [{"level": "high", "text": "Garage roof is Eternit.", "evidence": [{"segment": 3, "quote": "small heater under the sink"}]},
+                          {"level": "high", "text": "Not in the source.", "evidence": [{"segment": 1, "quote": "the roof is made of gold"}]}]}
     if system.startswith("You get a conversation"):
         calls["roles"] += 1
         return {"speakers": {"Speaker 1": {"role": "consultant"}, "Speaker 2": {"role": "homeowner"}, "Speaker 3": {"role": "media"}}}
@@ -97,9 +103,13 @@ def fake(system, user, images=None, model=None, max_tokens=0, meta=None, effort=
         return {"decisions": [{"field": "F18", "verdict": "resolved", "value": ["Hot water storage tank"], "why": "Photo shows a tank; homeowner mentions a heater."}]}
     if system.startswith("You review a filled site-visit checklist"):
         calls["flags"] += 1
+        assert '"said": "Q1"' in user and "gold" not in user                                  # only risks whose quote is in the source
         return {"flags": [{"level": "low", "text": "Tank is small."}, {"level": "high", "text": "Old meter cabinet: replacement likely.",
-                                                                    "photos": ["P01"], "fields": ["F16"]}]}
+                                                                    "photos": ["P01"], "fields": ["F16"]},
+                          {"level": "high", "text": "Garage roof may contain asbestos.", "said": ["Q1", "Q9", "x"]}]}
     if system.startswith("The consultant is on site"):
+        if "looking at this field while speaking: F17" in user and "sticker" in user.split("Fields:")[0]:
+            return {"changes": [{"field": "F17", "value": "4711"}], "keep_as_note": False}
         if "beaver" in user.split("Fields:")[0]:
             return {"changes": [{"field": "F13", "value": ["Beaver tail"]}, {"field": "F02", "value": ["Perhaps"]}], "keep_as_note": False}
         return {"changes": [], "keep_as_note": False}
@@ -163,7 +173,8 @@ assert it("F18")["status"] == "conflict" and len(it("F18")["alternatives"]) == 2
 assert {e["type"] for e in it("F18")["evidence"]} == {"photo", "transcript"}
 # --- flags, gaps, signatures --------------------------------------------------------------------------------
 kinds = [(x["level"], x["kind"]) for x in st["flags"]]
-assert kinds == [("high", "risk"), ("medium", "conflict"), ("low", "quality")], kinds   # the flag without evidence is gone
+assert kinds == [("high", "risk"), ("high", "risk"), ("medium", "conflict"), ("low", "quality")], kinds   # the flag without evidence is gone
+assert st["flags"][1]["quotes"][0]["quote"] == "small heater under the sink" and st["flags"][1]["quotes"][0]["segment"] == 3   # said only
 assert A["F31"] in [g["field"] for g in st["gaps"]] and A["F22"] in [g["field"] for g in st["gaps"]]
 assert not any(f["type"] == "Signature" and f["id"] in st["items"] for f in comp["fields"])
 assert st["sources"][0]["roles"]["Speaker 3"]["role"] == "media"
@@ -221,6 +232,17 @@ assert calls["contra"] == n and visits.load(vid)["items"][A["F04"]]["status"] ==
 flat = {"metrics": photos.prepare(jpeg(Image.new("RGB", (640, 480), (150, 150, 150))))["metrics"]}
 assert flat["metrics"]["measured_issues"] == ["blurry"]
 assert pipeline._clean_photo({"usable": True}, comp, flat)["usable"] is False            # measured blur wins over the model
+# --- voice goes to the field the user is looking at -----------------------------------------------------------
+voice_calls = lambda: sum(1 for s in visits.load(vid)["sources"] if s["kind"] == "voice_note")  # noqa: E731
+got = pipeline.hear(vid, "35225.", focus=A["F17"])                                     # a bare number, said at a text field
+assert got["changed"][0]["display"] == "35225" and not got["kept_as_note"], got
+got = pipeline.hear(vid, "Not sure", focus=A["F16"])                                   # an option, said as written: no model call
+assert got["changed"] == [{"field": A["F16"], "title": "Meter cabinet replacement", "display": "Not sure"}], got
+got = pipeline.hear(vid, "The cabinet has the number 4711 on a sticker.", focus=A["F17"])
+assert got["changed"][0]["display"] == "4711", got
+got = pipeline.hear(vid, "35225")                                                      # no field in view: never guessed into one
+assert not got["changed"] and got["kept_as_note"], got
+assert visits.load(vid)["items"][A["F17"]]["display"] == "4711" and visits.load(vid)["items"][A["F16"]]["source"] == "human"
 pipeline.set_item(vid, A["F20"], None, na=True)                                        # not applicable: allowed instead of an answer
 pipeline.sort_photos(vid)
 assert visits.load(vid)["items"][A["F20"]]["display"] == "Not applicable"
@@ -271,6 +293,8 @@ with TestClient(app) as c:
     assert c.patch(f"/api/visits/{new}", json={"name": "Renamed"}).status_code == 200
     assert [v for v in c.get("/api/visits").json() if v["name"] == "Renamed"][0]["photos"] == 1
     assert c.post(f"/api/visits/{new}/say?mode=note", json={"text": "Gate code is 42."}).json()["reply"] == "Note added."
+    said = c.post(f"/api/visits/{vid}/say?field={A['F12']}", json={"text": "31 degrees"}).json()   # typed or spoken at a field
+    assert said["changed"][0]["title"] == "Roof pitch" and said["changed"][0]["display"] == "31 degrees", said
     assert isinstance(c.get("/api/eval").json(), list)
     ask = c.get(f"/api/visits/{vid}/ask").json()                                            # the draft for the homeowner
     assert ask["message"].startswith("Hello! Please send") and ask["left_out"] and ask["photos"] and ask["questions"], ask
@@ -288,5 +312,5 @@ with TestClient(app) as c:
     assert c.get(f"/api/visits/{new}").json()["followups"][0]["channel"] == "email"
     lists = c.get("/api/checklists").json()
     assert any(x["photo_slots"] == 18 and x["questions"] == 39 for x in lists), lists
-    assert len(c.get(f"/api/visits/{vid}/trace").json()) == 6 and c.get("/api/visits/nope").status_code == 404
+    assert len(c.get(f"/api/visits/{vid}/trace").json()) >= 6 and c.get("/api/visits/nope").status_code == 404
 print("visit API OK")

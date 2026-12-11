@@ -5,7 +5,7 @@ You get what the photos show, what they hide, and the answers with their status.
 
 Reply with one JSON object:
 {"flags": [{"level": "high | medium | low", "text": "one plain sentence, lead with the finding",
-            "photos": ["P03"], "fields": ["F07"]}]}
+            "photos": ["P03"], "fields": ["F07"], "said": ["Q1"]}]}
 
 Rules:
 - Raise a flag only for a situation that the domain knowledge above describes (meter cabinet, main fuse,
@@ -23,3 +23,6 @@ Rules:
 - Possible asbestos: only for corrugated fibre cement sheets, never for individual roof tiles.
 - If two flags are about the same thing, merge them. Fewer, sharper flags are better: usually 2 to 5.
 - Each flag is one short sentence of at most 18 words: the finding first, then what it means for the plan.
+- "Said during the visit" lists risks that were only spoken (Q1, Q2, ...). They count like a photo: a garage roof
+  the homeowner calls Eternit is an asbestos flag even without a photo. Cite them under "said". If a photo and a
+  spoken risk are about the same thing, raise one flag and cite both.

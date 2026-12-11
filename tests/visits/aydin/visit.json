@@ -1,0 +1,17 @@
+{
+ "name": "Aydin · the photos know better than the homeowner",
+ "about": "Our own visit: a conversation we wrote and 10 photos we generated for it (tests/visits/aydin/). The homeowner calls the tiles Frankfurt pans, the close-up shows clay beaver tails. He says there is nothing on the roof, the photo shows two old solar collectors. He says the meter cabinet is ancient, it is a modern one with a free slot. The carport roof is corrugated fibre cement. The house belongs to his mother. The timing changes at the very end. One photo is dark and blurred.",
+ "transcript": "transcript.json",
+ "photos": [
+  "01",
+  "02",
+  "03",
+  "04",
+  "05",
+  "06",
+  "07",
+  "08",
+  "09",
+  "10"
+ ]
+}

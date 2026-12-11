@@ -1,0 +1,18 @@
+{
+ "name": "Petersen · existing PV, two meters, and talk that is not about this house",
+ "about": "Our own visit: a conversation we wrote and 11 photos we generated for it (tests/visits/petersen/). The house already has PV, so the PV wishes must stay empty. A radio advert and a phone call about a flat in another city must not reach the checklist. Husband and wife disagree on the timing and on where the outdoor unit goes; the later agreement counts. The homeowner guesses 60 m to the neighbours, the rangefinder says 34. The cabinet is full, so 'not sure'. Nobody knows the cabinet number. One photo has a finger in the frame.",
+ "transcript": "transcript.json",
+ "photos": [
+  "01",
+  "02",
+  "03",
+  "04",
+  "05",
+  "06",
+  "07",
+  "08",
+  "09",
+  "10",
+  "11"
+ ]
+}

@@ -1,0 +1,24 @@
+{
+ "name": "Novak · voice notes and an email, no conversation",
+ "about": "Our own visit: the owner was not on site, so there is no conversation. Input: five voice notes from the consultant, an email from the owner (tests/visits/novak/email.txt) and 8 photos we generated. The consultant corrects himself twice (roof pitch, tank size). The owner writes 'no PV yet' and then mentions a tenant's balcony module. A flat gravel roof fits no tile option. The owner does not live there. One photo shows only boots.",
+ "photos": [
+  "01",
+  "02",
+  "03",
+  "04",
+  "05",
+  "06",
+  "07",
+  "08"
+ ],
+ "notes": [
+  "Novak property, Bergstrasse. Multi-family house, six flats, three floors. The owner is not here, the caretaker let me in. Flat roof, gravel. I'd say three degrees pitch. No, wait, the caretaker has the plans here. Two degrees. Two degrees pitch.",
+  "Roof: four skylight domes and two ventilation units in the middle, those areas stay free. The rest of the roof can be covered. No tiles, obviously, it is gravel on bitumen.",
+  "Meter room in the basement. Old meter board, seven meters, six flats plus general power. Black board, screw fuses. That whole thing has to be replaced, no question. The general meter number is one E M H, zero zero zero seven, four four one, nine zero two. It is in the basement meter room, left of the stairs.",
+  "Scaffolding: not on the street side, the facade stands right on the pavement. The courtyard side is possible, paved yard, plenty of room. So yes, scaffolding can go up, on the courtyard side.",
+  "Heating is a gas boiler in the basement, Viessmann, with a two hundred litre hot water tank next to it. Correction, the caretaker says the tank is three hundred litres. Three hundred. A heat pump is not part of this job, PV only."
+ ],
+ "messages": [
+  "email.txt"
+ ]
+}

@@ -1,6 +1,9 @@
 """The voice path end to end, with a real browser and a fake microphone.
 
-  python scripts/mic_test.py <visit id> ["what to say"]
+  python scripts/mic_test.py <visit id> ["what to say"] [--field "Meter cabinet number"] [--tap]
+
+--field opens that answer first, so what is said should land in it. --tap taps the orb to start and taps again to
+stop, instead of holding it.
 
 Speaks the sentence with text-to-speech into a WAV file, starts headless Edge/Chrome with that file as its microphone,
 opens the visit, holds the orb for as long as the sentence lasts, lets go, and prints what the app heard and changed.
@@ -26,26 +29,34 @@ HOLD_AND_READ = """
 (async () => {
   const wait = ms => new Promise(r => setTimeout(r, ms)), orb = document.querySelector("#orb");
   for (let i = 0; i < 40 && (!orb || document.querySelector("#dock").hidden); i++) await wait(250);
+  const cfg = %s, press = up => orb.dispatchEvent(new PointerEvent(up ? "pointerup" : "pointerdown", {bubbles: true}));
+  if (cfg.field) { const f = V.fields.find(x => x.title === cfg.field); if (!f) return JSON.stringify({error: "no such field"}); go(whereIs(f.id)); await wait(1200); }
   const before = JSON.stringify(Object.fromEntries(Object.entries(V.items).map(([k, v]) => [k, v.display])));
-  orb.dispatchEvent(new PointerEvent("pointerdown", {bubbles: true}));
-  await wait(%d);
-  const recording = orb.classList.contains("rec");
-  orb.dispatchEvent(new PointerEvent("pointerup", {bubbles: true}));
+  press(false);
+  if (cfg.tap) { await wait(80); press(true); }
+  await wait(cfg.ms);
+  const recording = orb.classList.contains("rec"), listening = document.querySelector("#caption").innerText.split("\\n")[0];
+  if (cfg.tap) { press(false); await wait(80); }
+  press(true);
   let cap = "";
   for (let i = 0; i < 80; i++) { await wait(250); cap = document.querySelector("#caption").innerText;
     if (cap && !/^Listening/.test(cap) && !document.querySelector("#orb").classList.contains("think")) break; }
   await wait(800);
   const was = JSON.parse(before), changed = V.fields.filter(f => V.items[f.id] && V.items[f.id].display !== was[f.id])
     .map(f => f.title + ": " + V.items[f.id].display + " [" + (V.items[f.id].source || "") + "]");
-  return JSON.stringify({recording, caption: cap, changed, notes: V.sources.filter(s => s.kind === "voice_note").length,
+  return JSON.stringify({recording, listening, caption: cap, changed, notes: V.sources.filter(s => s.kind === "voice_note").length,
                          error: (document.querySelector(".fatal") || {}).textContent || null});
 })()
 """
 
 
 def main():
-    vid = sys.argv[1]
-    text = sys.argv[2] if len(sys.argv) > 2 else "Correction, the tiles are Frankfurt pan tiles, and the roof pitch is thirty degrees."
+    args = sys.argv[1:]
+    tap = "--tap" in args
+    field = args[args.index("--field") + 1] if "--field" in args else ""
+    args = [a for a in args if a not in ("--tap", "--field", field)]
+    vid = args[0]
+    text = args[1] if len(args) > 1 else "Correction, the tiles are Frankfurt pan tiles, and the roof pitch is thirty degrees."
     from app import config
     import openai
     from websockets.sync.client import connect
@@ -80,7 +91,7 @@ def main():
             sys.exit("the browser did not open the page")
         with connect(page["webSocketDebuggerUrl"], max_size=None) as ws:
             ws.send(json.dumps({"id": 1, "method": "Runtime.evaluate", "params": {
-                "expression": HOLD_AND_READ % int(seconds * 1000 + 900), "awaitPromise": True, "returnByValue": True}}))
+                "expression": HOLD_AND_READ % json.dumps({"ms": int(seconds * 1000 + 900), "field": field, "tap": tap}), "awaitPromise": True, "returnByValue": True}}))
             while True:
                 msg = json.loads(ws.recv(timeout=90))
                 if msg.get("id") == 1:
@@ -89,7 +100,9 @@ def main():
         if res.get("exceptionDetails"):
             sys.exit("page error: " + json.dumps(res["exceptionDetails"])[:600])
         out = json.loads(res["result"]["value"])
-        print("microphone recorded:", out["recording"])
+        if out.get("error") and "recording" not in out:
+            sys.exit(out["error"])
+        print("microphone recorded:", out["recording"], "|", out["listening"])
         print("the app answered:  ", out["caption"].replace("\n", " | "))
         print("fields changed:    ", out["changed"] or "none")
         print("voice notes kept:  ", out["notes"], "| page error:", out["error"])

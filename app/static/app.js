@@ -58,6 +58,7 @@ function go(hash, replace) { if (replace || location.hash === hash) { history.re
 async function route() {
   const prev = R; R = parse(); replay = null;
   document.body.classList.toggle("nomotion", R.q.still !== undefined);
+  if (R.q.all !== undefined) onlyLeft = false;  // ?all: the whole photo list, for a link or a screenshot
   if (R.vid !== prev.vid) { V = null; skipped.clear(); clearTimeout(poll); document.body.classList.remove("running"); }
   try {
     if (R.scene === "home") LIST = await api("/api/visits");
@@ -192,6 +193,8 @@ function shots() {  // every photo the checklist asks for, and what we have for 
   return out;
 }
 let covered = null, lit = {}, onlyLeft = true;  // the photo list shows what is still to take, or everything
+let hintFor = null;  // the one row whose "how to take it" hint is open
+const groupOpen = {};  // sections of the photo list the user folded or unfolded
 SCENES.capture = () => {
   const talk = V.sources.filter(s => s.kind === "transcript"), notes = V.sources.filter(s => s.kind === "voice_note"), mails = V.sources.filter(s => s.kind === "message");
   const n = V.photo_order.length, list = shots(), must = list.filter(x => x.s.required && x.state !== "na"), have = must.filter(x => x.ids.length).length;
@@ -200,15 +203,16 @@ SCENES.capture = () => {
   const news = V.photo_order.some(id => !V.photos[id].analysis) || V.sources.some(s => !s.read), busy = V.stage === "running";
   const mini = id => `<button class="mi" data-photo="${id}"><img loading="lazy" src="${purl(id)}" alt=""></button>`;
   const todo = list.filter(x => ["need", "retake", "check"].includes(x.state)), showing = onlyLeft && todo.length ? todo : list;
-  let rows = "", grp = null;
-  for (const x of showing) {
-    if (x.f.group !== grp) { grp = x.f.group; const mine = list.filter(y => y.f.group === grp);
-      rows += `${rows ? "</div>" : ""}<div class="plg"><p class="plh"><span>${esc(short(x.f.segment))}</span><span class="mono">${mine.filter(y => y.ids.length).length}/${mine.length}</span></p>`; }
-    rows += `<div class="plr ${x.state}" id="s-${x.s.id}"><i class="m"></i><div class="plt"><b>${esc(x.s.title)}</b>
-        <small>${esc(x.why || (x.state === "optional" ? "Optional. " : "") + x.hint)}</small>${x.ids.length ? `<span class="minis">${x.ids.slice(0, 4).map(mini).join("")}${x.ids.length > 4 ? `<span class="more">+${x.ids.length - 4}</span>` : ""}</span>` : ""}</div>
+  const line = x => `<div class="plr ${x.state}" id="s-${x.s.id}"><i class="m"></i>
+      <button class="plt" data-act="hint" data-s="${x.s.id}"><b>${esc(x.s.title)}</b>${x.why ? `<small>${esc(x.why)}</small>` : hintFor === x.s.id && x.hint ? `<small>${esc(x.hint)}</small>` : ""}</button>
+      ${x.ids.length ? `<span class="minis">${x.ids.slice(0, 3).map(mini).join("")}${x.ids.length > 3 ? `<span class="more">+${x.ids.length - 3}</span>` : ""}</span>` : x.state === "optional" ? `<span class="mono">optional</span>` : ""}
       <button class="cam" data-act="photos" data-slot="${x.s.id}" aria-label="Add a photo: ${esc(x.s.title)}">${I.cam}</button></div>`;
-  }
-  rows += rows ? "</div>" : `<p class="hintline">This checklist asks for no photos.</p>`;
+  const rows = [...new Set(showing.map(x => x.f.group))].map(g => {
+    const mine = list.filter(y => y.f.group === g), req = mine.filter(y => y.s.required), busy = mine.some(y => ["need", "retake", "check"].includes(y.state));
+    const open = groupOpen[V.id + g] ?? busy;  // sections with something to do start open, finished ones folded
+    return `<details class="plg ${busy ? "" : "fine"}" ${open ? "open" : ""}><summary data-g="${g}"><span class="chev"></span><span class="gn">${esc(short(mine[0].f.segment))}</span>
+      <span class="mono">${req.length ? `${req.filter(y => y.ids.length).length}/${req.length}` : "optional"}</span></summary>${showing.filter(y => y.f.group === g).map(line).join("")}</details>`;
+  }).join("") || `<p class="hintline">This checklist asks for no photos.</p>`;
   const tray = (title, ids, extra) => ids.length || extra ? `<div class="tray"><p class="plh"><span>${title}</span><span class="mono">${ids.length + (extra || 0)}</span></p>
       <div class="pgrid">${ids.map(id => `<button class="pt ${V.photos[id].analysis ? "" : "up"}" data-photo="${id}"><img loading="lazy" src="${purl(id)}" alt=""></button>`).join("")}${Array.from({length: extra || 0}, () => `<div class="pt up"></div>`).join("")}</div></div>` : "";
   const talkHtml = talk.map(s => {
@@ -231,7 +235,7 @@ SCENES.capture = () => {
         <div class="lane-h"><h3>Photos to take</h3>${todo.length ? `<span class="seg"><button class="${onlyLeft ? "on" : ""}" data-act="left" data-v="1">To take ${todo.length}</button><button class="${onlyLeft ? "" : "on"}" data-act="left" data-v="">All ${list.length}</button></span>` : ""}
           <span class="mono">${must.length ? `${have}/${must.length}` : pad(n)}</span></div>
         ${must.length ? `<div class="bar"><i style="width:${100 * have / must.length}%"></i></div>` : ""}
-        <button class="add wide slim" data-act="photos">${I.cam}<span>Add photos in any order. The copilot sorts them.</span></button>
+        <div class="addrow"><button class="btn ink" data-act="photos">${I.cam} Add photos</button><span>Any order. The copilot sorts them into the list.</span></div>
         ${tray(V.stage === "checking" || uploading ? "Being read" : "Waiting to be read", reading, uploading)}${tray("Not placed. Tap one to say where it belongs.", loose)}
         <div class="pl">${rows}</div>
       </article>
@@ -244,7 +248,7 @@ SCENES.capture = () => {
           <div class="lane-h"><h3>Notes and messages</h3><span class="mono">${notes.length + mails.length ? pad(notes.length + mails.length) : "optional"}</span></div>
           ${notes.map(s => `<p class="nt">${esc(s.segments.map(x => x.text).join(" "))}</p>`).join("")}
           ${mails.map(s => `<p class="nt mail"><span class="mono">from the homeowner</span>${esc(s.segments.map(x => x.text).join(" ").slice(0, 220))}${s.segments.map(x => x.text).join(" ").length > 220 ? "…" : ""}</p>`).join("")}
-          <p class="hintline">Hold the orb and say what you noticed. <button class="link" data-act="type">Or type it.</button></p>
+          <p class="hintline">Tap the orb and say what you noticed. <button class="link" data-act="type">Or type it.</button></p>
           <button class="add wide" data-act="mail"><span>${I.mail}Paste an email or message from the homeowner</span></button>
         </article>
       </div>
@@ -445,7 +449,7 @@ function controls(f, it) {
     const on = f.type === "Radio" ? [it.value] : (it.value || []);
     return `<div class="opts">${f.options.map(o => `<button class="opt ${on.includes(o.id) ? "on" : ""}" data-act="set" data-f="${f.id}" data-v="${o.id}">${esc(o.text)}</button>`).join("")}</div>`;
   }
-  if (f.type === "Freetext") return `<textarea rows="3" data-text="${f.id}" placeholder="Type the answer, or hold the orb and say it">${esc(it.value || "")}</textarea>
+  if (f.type === "Freetext") return `<textarea rows="3" data-text="${f.id}" placeholder="Type the answer, or tap the orb and say it">${esc(it.value || "")}</textarea>
     <div class="erow"><button class="btn ink sm" data-act="save" data-f="${f.id}">Save</button></div>`;
   return f.slots.map(s => { const ids = (it.value || {})[s.id] || [];
     return `<div class="slot"><p class="sn">${esc(s.title)}${s.required ? " <i>*</i>" : ""}</p><div class="thumbs">${ids.map(id => { const a = V.photos[id].analysis || {};
@@ -478,7 +482,7 @@ function queueView(queue, secs) {
     <h2>${esc(f.title)}</h2><p class="sub">${lead} <a class="link" href="${at}">${esc(f.segment)}</a></p>
     <div class="qgrid ${f.type === "Image" ? "one" : ""}"><div>${left}</div>${f.type === "Image" ? "" : `<div>${evidence(it, f) || `<p class="sec">(where it comes from)</p><p class="why" style="margin:0">Nothing in the photos or the conversation.</p>`}</div>`}</div>
     <div class="pager"><a class="btn ghost" ${i ? `href="#/v/${V.id}/review/needs/${i - 1}"` : "disabled"}>${I.back} Back</a>
-      <span class="mono">hold the orb and say the answer</span>
+      <span class="mono">tap the orb and say the answer</span>
       <button class="btn ink" data-act="skip" data-f="${f.id}"><span>Skip<span class="lg">${i < queue.length - 1 ? " for now" : " and finish"}</span></span> ${I.arrow}</button></div></div>`;
 }
 
@@ -490,7 +494,7 @@ SCENES.handover = () => {
   return `<section class="scene hand">
     <div class="head"><p class="eyebrow">(04) hand over · ${esc(V.name)}</p>
       <h2>${highs ? `${plural(highs, "thing")} the planner <em>must know</em> before the offer.` : op.length ? `Almost there. ${plural(op.length, "question")} still open.` : `Ready for <em>the planner.</em>`}</h2></div>
-    <div><p class="eyebrow">(flags)</p><div style="margin-top:10px">${flags.map((x, n) => `<button class="fl ${x.level}" data-act="flag" data-i="${x.i}"><b>${pad(n + 1)}</b><p>${esc(x.text)}</p><span class="lv">${x.level}</span></button>`).join("")
+    <div><p class="eyebrow">(flags)</p><div style="margin-top:10px">${flags.map((x, n) => `<button class="fl ${x.level}" data-act="flag" data-i="${x.i}"><b>${pad(n + 1)}</b><p>${esc(x.text)}${(x.quotes || []).slice(0, 1).map(q => `<small>“${esc(q.quote)}” · ${esc(ROLE[q.role] || "said on site")}</small>`).join("")}</p><span class="lv">${x.level}</span></button>`).join("")
       || `<p class="why">Nothing to flag from this visit.</p>`}</div></div>
     <div class="side">
       <div><p class="big">${c.filled || 0}<small> of ${total} answered</small></p>
@@ -594,6 +598,12 @@ async function addTalk(file) {
   await api(`/api/visits/${V.id}/sources`, {json: {kind: "transcript", name: d.meetingName || file.name, segments: d.segments}});
   await load(true); render();
 }
+function inView() {  // the field the user is looking at: the open decision, or the answer selected in a section
+  if (scene() !== "review") return "";
+  const el = R.a === "needs" ? $(".mid[data-f]") : $(".panel[data-f]");
+  return (el && el.dataset.f) || "";
+}
+const sayTo = () => scene() === "capture" ? "?mode=note" : inView() ? `?field=${inView()}` : "";
 async function heard(r) {
   await load(true);
   const first = (r.changed || [])[0], at = first && whereIs(first.field);
@@ -606,6 +616,8 @@ async function newVisit(checklist, named) {
 }
 
 document.addEventListener("click", async e => {
+  const fold = e.target.closest("summary[data-g]");
+  if (fold) { e.preventDefault(); groupOpen[V.id + fold.dataset.g] = !fold.parentElement.open; return render(); }
   const row = e.target.closest("a.row");
   if (row) { e.preventDefault(); return go(row.getAttribute("href"), true); }
   const ph = e.target.closest("[data-photo]");
@@ -622,6 +634,7 @@ document.addEventListener("click", async e => {
     case "close-pick": return $("#pick").close();
     case "mail": return openTyped("mail");
     case "left": onlyLeft = !!d.v; return render();
+    case "hint": hintFor = hintFor === d.s ? null : d.s; return render();
     case "del": e.preventDefault(); if (confirm("Delete this visit and its photos?")) { await api(`/api/visits/${d.id}`, {method: "DELETE"}); route(); } return;
     case "photos": { const pick = $("#pickPhotos"); pick.dataset.slot = d.slot || "";
       if (d.slot && scene() === "capture" && !wide()) pick.setAttribute("capture", "environment"); else pick.removeAttribute("capture");  // on the phone: straight to the camera
@@ -651,10 +664,17 @@ document.addEventListener("click", async e => {
     case "send-msg": { const text = $("#msgText").value;
       try { if (d.ch === "copied") await navigator.clipboard.writeText(text);
             else if (d.ch === "shared") await navigator.share({text});
-            else window.open("mailto:?subject=" + encodeURIComponent("A few open points after our visit") + "&body=" + encodeURIComponent(text)); }
+            else { const body = encodeURIComponent(text), long = body.length > 1700;  // mail links break beyond about 2,000 characters
+              if (long) await navigator.clipboard.writeText(text).catch(() => {});
+              const a = document.createElement("a");
+              a.href = "mailto:?subject=" + encodeURIComponent("A few open points after our visit") + "&body=" + (long ? encodeURIComponent("(Paste the message here: it is on your clipboard.)") : body);
+              a.click(); d.long = long ? "1" : ""; } }
       catch (x) { return say("That did not work", x.message, true); }
       await api(`/api/visits/${V.id}/followups`, {json: {text, channel: d.ch}}); await load(true); askLog();
-      return say(d.ch === "copied" ? "Copied. Paste it into your mail or messenger." : "Handed to your " + (d.ch === "email" ? "mail app" : "phone") + ". Nothing is sent until you send it there."); }
+      return say(d.ch === "copied" ? "Copied. Paste it into your mail or messenger."
+        : d.ch === "shared" ? "Handed to your phone. Nothing is sent until you send it there."
+        : d.long ? "A new mail should open. The message is long, so it is copied: paste it in." : "A new mail should open with the message.",
+        d.ch === "email" ? "Nothing opened? Then this computer has no mail app set up. Use Copy." : ""); }
     case "add-reply": { const text = $("#replyText").value.trim(); if (!text) return say("Paste their answer first");
       await api(`/api/visits/${V.id}/sources?run=true`, {json: {kind: "message", name: "Reply from the homeowner", text}});
       $("#msg").close(); fresh = false; await load(true); return go(`#/v/${V.id}/fill`); }
@@ -675,7 +695,7 @@ $("#typed").onclose = async e => { const text = $("#typedText").value.trim(); if
     catch (x) { say("That did not work", x.message, true); }
     await load(true); return render();
   }
-  try { heard(await api(`/api/visits/${V.id}/say${scene() === "capture" ? "?mode=note" : ""}`, {json: {text}})); } catch (x) { say("That did not work", x.message, true); } };
+  try { heard(await api(`/api/visits/${V.id}/say${sayTo()}`, {json: {text}})); } catch (x) { say("That did not work", x.message, true); } };
 document.addEventListener("focusout", async e => { const el = e.target;
   if (el.matches && el.matches("[data-name]") && V && el.textContent.trim() && el.textContent.trim() !== V.name) { await api(`/api/visits/${V.id}`, {method: "PATCH", json: {name: el.textContent.trim()}}); load(true); } });
 document.addEventListener("keydown", e => {
@@ -699,33 +719,45 @@ for (const ev of ["dragover", "dragleave", "drop"]) document.addEventListener(ev
   if (ev === "drop") { const fs = [...e.dataTransfer.files]; upload(fs); const j = fs.find(f => f.name.toLowerCase().endsWith(".json")); if (j) addTalk(j); }
 });
 
-/* ---------- voice: hold the orb (or the space bar), talk, let go ---------- */
-let rec = null, chunks = [], meter = 0;
+/* ---------- voice: tap the orb, talk, tap again. Or hold it (or the space bar) and let go. ---------- */
+let rec = null, chunks = [], meter = 0, starting = false, endWhenReady = false, downAt = 0, limit = 0;
 async function startRec() {
-  if (rec || !V) return;
-  const orb = $("#orb");
+  if (rec || starting || !V) return;
+  const orb = $("#orb"); starting = true; endWhenReady = false;
   try {
     const stream = await navigator.mediaDevices.getUserMedia({audio: true});
     const ctx = new (window.AudioContext || window.webkitAudioContext)(), an = ctx.createAnalyser(), buf = new Uint8Array(256);
     ctx.createMediaStreamSource(stream).connect(an); an.fftSize = 512;
     const level = () => { if (!rec) return; an.getByteTimeDomainData(buf); let s = 0; for (const v of buf) s += (v - 128) ** 2; orb.style.setProperty("--lvl", Math.min(1, Math.sqrt(s / buf.length) / 40).toFixed(3)); meter = requestAnimationFrame(level); };
+    const to = sayTo();  // where it goes is decided when the recording starts, not when it ends
     rec = new MediaRecorder(stream); chunks = [];
     rec.ondataavailable = e => chunks.push(e.data);
     rec.onstop = async () => {
-      stream.getTracks().forEach(t => t.stop()); ctx.close(); cancelAnimationFrame(meter);
+      stream.getTracks().forEach(t => t.stop()); ctx.close(); cancelAnimationFrame(meter); clearTimeout(limit);
       const blob = new Blob(chunks, {type: rec.mimeType}); rec = null; orb.classList.remove("rec"); orb.style.setProperty("--lvl", 0);
-      if (blob.size < 1500) return say("Hold the orb while you talk");
+      if (blob.size < 1500) return say("I did not catch that", "Tap the orb, say it, and tap again.");
       orb.classList.add("think"); say("Listening to that");
-      try { heard(await api(`/api/visits/${V.id}/voice${scene() === "capture" ? "?mode=note" : ""}`, {method: "POST", headers: {"Content-Type": blob.type || "audio/webm"}, body: blob})); }
+      try { heard(await api(`/api/visits/${V.id}/voice${to}`, {method: "POST", headers: {"Content-Type": blob.type || "audio/webm"}, body: blob})); }
       catch (x) { say("I could not use that recording", x.message, true); }
       orb.classList.remove("think");
     };
-    rec.start(); orb.classList.add("rec"); level(); say("Listening", "Let go when you are done");
-  } catch (x) { say("The microphone is not available", x.message, true); }
+    rec.start(); orb.classList.add("rec"); level(); starting = false;
+    const f = to.startsWith("?field=") && V.fields.find(x => x.id === to.slice(7));
+    say(f ? `Listening for: ${f.title}` : "Listening", "Tap the orb again when you are done");
+    limit = setTimeout(stopRec, 60000);
+    if (endWhenReady) stopRec();
+  } catch (x) { starting = false; say("The microphone is not available", x.message, true); }
 }
-const stopRec = () => rec && rec.state === "recording" && rec.stop();
-$("#orb").addEventListener("pointerdown", e => { e.preventDefault(); startRec(); });
-for (const ev of ["pointerup", "pointerleave", "pointercancel"]) $("#orb").addEventListener(ev, stopRec);
+function stopRec() { if (starting) endWhenReady = true; else if (rec && rec.state === "recording") rec.stop(); }
+$("#orb").addEventListener("pointerdown", e => {
+  e.preventDefault(); try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) {}
+  if (rec || starting) { downAt = 0; return stopRec(); }  // second tap: done
+  downAt = Date.now(); startRec();
+});
+for (const ev of ["pointerup", "pointercancel"]) $("#orb").addEventListener(ev, () => {
+  if (downAt && Date.now() - downAt > 450) stopRec();  // it was held: letting go ends it. A short tap keeps listening.
+  downAt = 0;
+});
 
 /* ---------- start ---------- */
 $("#orb .glyph").innerHTML = I.mic; $('.dk[data-act="photos"]').innerHTML = I.cam; $('.dk[data-act="type"]').innerHTML = I.keys;

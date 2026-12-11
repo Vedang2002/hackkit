@@ -1,0 +1,475 @@
+{
+ "meetingName": "First appointment - PV and heat pump, terraced house",
+ "segments": [
+  {
+   "timeSeconds": 3.0,
+   "speaker": "Speaker 1",
+   "text": "Good afternoon, Mrs. Schmitz. Tom Keller. Your son arranged the appointment."
+  },
+  {
+   "timeSeconds": 7.9,
+   "speaker": "Speaker 2",
+   "text": "Yes, yes. Come in. He's coming later, he's always late."
+  },
+  {
+   "timeSeconds": 12.4,
+   "speaker": "Speaker 1",
+   "text": "No problem. We can start."
+  },
+  {
+   "timeSeconds": 15.1,
+   "speaker": "Speaker 2",
+   "text": "Do you want cake? I baked."
+  },
+  {
+   "timeSeconds": 18.1,
+   "speaker": "Speaker 1",
+   "text": "Later, gladly. First a few questions. Do you own the house?"
+  },
+  {
+   "timeSeconds": 23.0,
+   "speaker": "Speaker 2",
+   "text": "Since nineteen seventy-one. My husband and I bought it. He died four years ago. Now it's mine."
+  },
+  {
+   "timeSeconds": 30.0,
+   "speaker": "Speaker 1",
+   "text": "I'm sorry. And you live here alone?"
+  },
+  {
+   "timeSeconds": 33.4,
+   "speaker": "Speaker 2",
+   "text": "Alone, yes. Forty years in this house. No, fifty."
+  },
+  {
+   "timeSeconds": 37.6,
+   "speaker": "Speaker 1",
+   "text": "It's a terraced house, in the middle of the row."
+  },
+  {
+   "timeSeconds": 42.1,
+   "speaker": "Speaker 2",
+   "text": "In the middle. Neighbours left and right. Good neighbours."
+  },
+  {
+   "timeSeconds": 46.2,
+   "speaker": "Speaker 1",
+   "text": "Is it a listed building?"
+  },
+  {
+   "timeSeconds": 48.9,
+   "speaker": "Speaker 2",
+   "text": "What?"
+  },
+  {
+   "timeSeconds": 50.2,
+   "speaker": "Speaker 1",
+   "text": "Listed. Heritage protection. Is the house protected?"
+  },
+  {
+   "timeSeconds": 53.6,
+   "speaker": "Speaker 2",
+   "text": "Oh. No. Nobody protects these."
+  },
+  {
+   "timeSeconds": 56.3,
+   "speaker": "Speaker 1",
+   "text": "How old is the heating?"
+  },
+  {
+   "timeSeconds": 59.0,
+   "speaker": "Speaker 2",
+   "text": "Yes, it's warm enough. I can't complain."
+  },
+  {
+   "timeSeconds": 62.4,
+   "speaker": "Speaker 1",
+   "text": "No, I mean the age. When was the boiler put in?"
+  },
+  {
+   "timeSeconds": 67.3,
+   "speaker": "Speaker 2",
+   "text": "Oh, the age. My husband had it done. Ninety-eight? Ninety-nine? Before the euro."
+  },
+  {
+   "timeSeconds": 72.8,
+   "speaker": "Speaker 1",
+   "text": "Okay, late nineties. Gas?"
+  },
+  {
+   "timeSeconds": 75.2,
+   "speaker": "Speaker 2",
+   "text": "Gas, yes."
+  },
+  {
+   "timeSeconds": 76.8,
+   "speaker": "Speaker 1",
+   "text": "And the hot water, does that come from the boiler too?"
+  },
+  {
+   "timeSeconds": 81.7,
+   "speaker": "Speaker 2",
+   "text": "There's a tank in the cellar. A white one."
+  },
+  {
+   "timeSeconds": 85.8,
+   "speaker": "Speaker 1",
+   "text": "Do you know how big?"
+  },
+  {
+   "timeSeconds": 88.5,
+   "speaker": "Speaker 2",
+   "text": "No."
+  },
+  {
+   "timeSeconds": 89.8,
+   "speaker": "Speaker 1",
+   "text": "Okay. I'll look at it."
+  },
+  {
+   "timeSeconds": 112.5,
+   "speaker": "Speaker 1",
+   "text": "Your son said you're interested in solar panels and a heat pump."
+  },
+  {
+   "timeSeconds": 117.7,
+   "speaker": "Speaker 2",
+   "text": "He is interested. I'm eighty-three. He says the house should be modern when he gets it."
+  },
+  {
+   "timeSeconds": 124.3,
+   "speaker": "Speaker 1",
+   "text": "So what would you like? A big solar system, a small one?"
+  },
+  {
+   "timeSeconds": 129.6,
+   "speaker": "Speaker 2",
+   "text": "I don't know. Ask him."
+  },
+  {
+   "timeSeconds": 132.3,
+   "speaker": "Speaker 1",
+   "text": "Okay. And when should it be done?"
+  },
+  {
+   "timeSeconds": 135.7,
+   "speaker": "Speaker 2",
+   "text": "He decides that. I just want it warm."
+  },
+  {
+   "timeSeconds": 139.5,
+   "speaker": "Speaker 1",
+   "text": "Fine, I'll ask him when he comes."
+  },
+  {
+   "timeSeconds": 142.9,
+   "speaker": "Speaker 1",
+   "text": "Has anyone else made you an offer?"
+  },
+  {
+   "timeSeconds": 146.3,
+   "speaker": "Speaker 2",
+   "text": "My son got one. For his own house, in Bonn. Forty thousand, he said. Madness."
+  },
+  {
+   "timeSeconds": 152.6,
+   "speaker": "Speaker 1",
+   "text": "But for this house, nobody?"
+  },
+  {
+   "timeSeconds": 155.3,
+   "speaker": "Speaker 2",
+   "text": "Nobody. Only you."
+  },
+  {
+   "timeSeconds": 172.3,
+   "speaker": "Speaker 1",
+   "text": "The roof. Was it ever redone?"
+  },
+  {
+   "timeSeconds": 175.3,
+   "speaker": "Speaker 2",
+   "text": "Two thousand ten. After the storm. New tiles, the flat dark ones. The roofer said they hold better."
+  },
+  {
+   "timeSeconds": 182.7,
+   "speaker": "Speaker 1",
+   "text": "Flat tiles, okay. Dark grey?"
+  },
+  {
+   "timeSeconds": 185.4,
+   "speaker": "Speaker 2",
+   "text": "Anthracite, he called it."
+  },
+  {
+   "timeSeconds": 187.8,
+   "speaker": "Speaker 1",
+   "text": "Do you know the pitch?"
+  },
+  {
+   "timeSeconds": 190.5,
+   "speaker": "Speaker 2",
+   "text": "The what?"
+  },
+  {
+   "timeSeconds": 192.1,
+   "speaker": "Speaker 1",
+   "text": "How steep the roof is."
+  },
+  {
+   "timeSeconds": 194.8,
+   "speaker": "Speaker 2",
+   "text": "Steep. I don't go up there."
+  },
+  {
+   "timeSeconds": 197.8,
+   "speaker": "Speaker 1",
+   "text": "I'll measure it from the garden later."
+  },
+  {
+   "timeSeconds": 201.3,
+   "speaker": "Speaker 1",
+   "text": "And the garage, at the back?"
+  },
+  {
+   "timeSeconds": 204.3,
+   "speaker": "Speaker 2",
+   "text": "That's still the old roof. Eternit, from the sixties. My husband always said, never drill into it."
+  },
+  {
+   "timeSeconds": 211.3,
+   "speaker": "Speaker 1",
+   "text": "Your husband was right. That can contain asbestos. We leave the garage alone."
+  },
+  {
+   "timeSeconds": 216.9,
+   "speaker": "Speaker 2",
+   "text": "Good."
+  },
+  {
+   "timeSeconds": 248.2,
+   "speaker": "Speaker 1",
+   "text": "May I see the cellar?"
+  },
+  {
+   "timeSeconds": 250.9,
+   "speaker": "Speaker 2",
+   "text": "The stairs are steep. Hold the rail."
+  },
+  {
+   "timeSeconds": 254.3,
+   "speaker": "Speaker 1",
+   "text": "Thanks."
+  },
+  {
+   "timeSeconds": 267.6,
+   "speaker": "Speaker 1",
+   "text": "It's dark down here."
+  },
+  {
+   "timeSeconds": 269.9,
+   "speaker": "Speaker 2",
+   "text": "The bulb is broken. My son was going to fix it."
+  },
+  {
+   "timeSeconds": 274.8,
+   "speaker": "Speaker 1",
+   "text": "I've got my phone light. That's the boiler. And the tank. I'd say a hundred and twenty litres."
+  },
+  {
+   "timeSeconds": 282.1,
+   "speaker": "Speaker 1",
+   "text": "Let me measure the door."
+  },
+  {
+   "timeSeconds": 294.8,
+   "speaker": "Speaker 1",
+   "text": "Seventy wide. One eighty-eight high. And the stairs, seventy-five."
+  },
+  {
+   "timeSeconds": 299.0,
+   "speaker": "Speaker 2",
+   "text": "Is that bad?"
+  },
+  {
+   "timeSeconds": 301.0,
+   "speaker": "Speaker 1",
+   "text": "It's tight but it works."
+  },
+  {
+   "timeSeconds": 303.7,
+   "speaker": "Speaker 1",
+   "text": "Where's the meter?"
+  },
+  {
+   "timeSeconds": 305.6,
+   "speaker": "Speaker 2",
+   "text": "In the cellar corridor. In the wooden box."
+  },
+  {
+   "timeSeconds": 317.4,
+   "speaker": "Speaker 1",
+   "text": "Okay. That's an old one. Wooden board, screw fuses. This has to be replaced before anything gets connected."
+  },
+  {
+   "timeSeconds": 324.8,
+   "speaker": "Speaker 2",
+   "text": "Is that expensive?"
+  },
+  {
+   "timeSeconds": 326.8,
+   "speaker": "Speaker 1",
+   "text": "About three thousand. I'm sorry."
+  },
+  {
+   "timeSeconds": 329.5,
+   "speaker": "Speaker 2",
+   "text": "Tell my son, not me."
+  },
+  {
+   "timeSeconds": 332.2,
+   "speaker": "Speaker 1",
+   "text": "I'll read the meter. It's hard to see. One I T R, zero zero four four, nine one, no, nine seven. I can't read the rest. The glass is fogged."
+  },
+  {
+   "timeSeconds": 343.9,
+   "speaker": "Speaker 1",
+   "text": "I'll take a photo and try again in better light."
+  },
+  {
+   "timeSeconds": 348.4,
+   "speaker": "Speaker 1",
+   "text": "And this grey box is the house connection. It's sealed, I can't open it. So I can't see the main fuse."
+  },
+  {
+   "timeSeconds": 356.8,
+   "speaker": "Speaker 2",
+   "text": "Is that important?"
+  },
+  {
+   "timeSeconds": 358.8,
+   "speaker": "Speaker 1",
+   "text": "For the heat pump, yes. The grid operator has to tell us. I'll note it as open."
+  },
+  {
+   "timeSeconds": 390.8,
+   "speaker": "Speaker 3",
+   "text": "Hello? Mum?"
+  },
+  {
+   "timeSeconds": 392.5,
+   "speaker": "Speaker 2",
+   "text": "Down here! In the cellar!"
+  },
+  {
+   "timeSeconds": 395.2,
+   "speaker": "Speaker 3",
+   "text": "Hello. Sorry, traffic. Markus Schmitz."
+  },
+  {
+   "timeSeconds": 397.9,
+   "speaker": "Speaker 1",
+   "text": "Tom Keller. We're nearly through. A few questions for you."
+  },
+  {
+   "timeSeconds": 402.4,
+   "speaker": "Speaker 3",
+   "text": "Sure."
+  },
+  {
+   "timeSeconds": 403.6,
+   "speaker": "Speaker 1",
+   "text": "How big should the solar system be?"
+  },
+  {
+   "timeSeconds": 407.0,
+   "speaker": "Speaker 3",
+   "text": "What fits on the south side. I calculated about seven kilowatt peak. Seven, eight."
+  },
+  {
+   "timeSeconds": 413.0,
+   "speaker": "Speaker 1",
+   "text": "Seven to eight. Okay."
+  },
+  {
+   "timeSeconds": 415.3,
+   "speaker": "Speaker 3",
+   "text": "And I want the app. Energy management, the whole thing. I'm an engineer, I want to see the numbers."
+  },
+  {
+   "timeSeconds": 423.1,
+   "speaker": "Speaker 1",
+   "text": "With energy manager, good. When should we install?"
+  },
+  {
+   "timeSeconds": 426.8,
+   "speaker": "Speaker 3",
+   "text": "Not this year. Mum's having a hip operation in the autumn. Next spring. So in, what, nine months."
+  },
+  {
+   "timeSeconds": 434.2,
+   "speaker": "Speaker 1",
+   "text": "Six to twelve months, then."
+  },
+  {
+   "timeSeconds": 436.9,
+   "speaker": "Speaker 3",
+   "text": "Yes."
+  },
+  {
+   "timeSeconds": 438.2,
+   "speaker": "Speaker 1",
+   "text": "For the grid operator I need the date of birth of the contract holder. That's your mother?"
+  },
+  {
+   "timeSeconds": 445.2,
+   "speaker": "Speaker 3",
+   "text": "Yes. Mum, your birthday."
+  },
+  {
+   "timeSeconds": 447.5,
+   "speaker": "Speaker 2",
+   "text": "Twelfth of June. No. Eleventh. My husband was the twelfth. Eleventh of June, nineteen forty-two."
+  },
+  {
+   "timeSeconds": 453.8,
+   "speaker": "Speaker 1",
+   "text": "Eleventh of June nineteen forty-two."
+  },
+  {
+   "timeSeconds": 456.5,
+   "speaker": "Speaker 2",
+   "text": "Yes."
+  },
+  {
+   "timeSeconds": 457.8,
+   "speaker": "Speaker 1",
+   "text": "And the heat pump outside. I'd put it in the back garden, by the garage wall."
+  },
+  {
+   "timeSeconds": 464.5,
+   "speaker": "Speaker 3",
+   "text": "How far from the neighbours? They're close on both sides."
+  },
+  {
+   "timeSeconds": 469.0,
+   "speaker": "Speaker 1",
+   "text": "I measured from that spot earlier: four metres twenty to the fence, six metres ten to the next house wall."
+  },
+  {
+   "timeSeconds": 477.1,
+   "speaker": "Speaker 3",
+   "text": "Six ten. Okay."
+  },
+  {
+   "timeSeconds": 479.0,
+   "speaker": "Speaker 1",
+   "text": "Good. Then I have what I need. Mrs. Schmitz, now I'd like that cake."
+  },
+  {
+   "timeSeconds": 485.0,
+   "speaker": "Speaker 2",
+   "text": "Finally."
+  }
+ ]
+}

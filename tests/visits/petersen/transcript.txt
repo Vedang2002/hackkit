@@ -1,0 +1,115 @@
+# meeting: First appointment - heat pump for a house with existing PV
+# Speaker 1 = consultant, Speaker 2 = Mr. Petersen, Speaker 3 = Mrs. Petersen, Speaker 4 = the radio
+1: Good morning! Jan Hartmann, from the installer.
+2: Morning. Petersen. Come in, shoes can stay on.
+1: Thanks. Nice house. When was it built?
+2: Ninety-four. We built it ourselves, well, had it built.
+1: So you're the owners, and you live here.
+2: Yes, both. Since ninety-four.
+1: And it's a detached single-family house.
+2: Yes. Just us, the kids are gone.
+4: And now the weather. Rain in the north, up to twelve degrees. And remember: heat pumps from nine thousand nine hundred ninety-nine euros, only this week at Baumarkt Nord.
+2: Let me turn the radio off. Sorry.
+1: No problem. So, on the phone you said the oil heating has to go.
+2: It has to go. It's from two thousand three, and the tank inspection is due next year. I'm not paying for that again.
+1: And solar you already have, I saw from the street.
+2: Yes, since twenty twelve. Six point two kilowatt peak. Runs like a clock.
+1: Do you know the inverter?
+2: SMA. Sunny Boy five thousand, I think. It's in the basement, you'll see it.
+1: Good. So no new PV, just the heat pump.
+2: Just the heat pump. The PV stays as it is.
+3: Good morning. Coffee?
+1: Morning, Mrs. Petersen. Yes, please.
+1: When would you like it installed?
+2: As soon as possible. Tomorrow, if you can.
+3: Uwe. Not before the summer holidays. My mother is staying with us until July, I'm not having her sit in a cold house with workmen.
+2: Hm. She's right. When are the holidays, in two months?
+3: Ten weeks.
+2: Then after that. In two to three months.
+1: Two to three months, okay. That fits our lead time anyway.
+1: Did anyone else make you an offer?
+2: No. You're the first. My brother-in-law has one from his plumber, but that's for his house.
+1: Okay.
++30
+1: Shall we go down?
+2: This way. Mind the pipe, it's low.
+1: Ooh. Yes. Let me measure that.
++8
+1: One seventy-eight under the pipe.
+2: Everybody hits it once.
+1: And the door to the boiler room. You said eighty on the phone?
+2: Eighty, yes.
++7
+1: Seventy-four clear. And one ninety-five high. So the narrowest is seventy-four wide, and the lowest point is that pipe, one seventy-eight.
+2: Will the thing fit through?
+1: Yes. Lying on a trolley under the pipe, it works.
+1: So, this is the boiler. Buderus.
+2: Buderus, two thousand three. Twenty-five kilowatts.
+1: I'll take the nameplate. And the oil tanks?
+2: Next room. Two steel tanks, fifteen hundred litres each.
+1: How much do you burn?
+2: Two thousand litres a year. Roughly.
+1: And hot water?
+2: That tank there, next to the boiler. Two hundred litres.
+1: Any solar thermal on the roof? For hot water?
+2: No. Only the PV.
+1: Okay. The new indoor unit would go here, where the boiler stands. And the new hot water tank next to it.
++15
+2: Excuse me, my phone.
+2: Petersen. Yes. No, the flat in Kiel has gas heating, I told you. Eighty square metres, third floor. The tenant moves out in March. Send me the contract. Bye.
+2: Sorry. We're selling a flat.
+1: No problem.
+1: The meter cabinet?
+2: Here, under the stairs.
++6
+1: Okay. That's a newer one. From twenty twelve, with the PV?
+2: Yes, the electrician redid it then.
+1: Two meters. One for consumption, one for the feed-in?
+2: Yes. The right one counts what we sell.
+1: Main meter: one L O G, zero zero six five, one one two two, three three four four.
+1: And the feed-in meter: one L O G, zero zero six five, one one two two, three three five one. Display two point eight point zero, forty-one thousand two hundred thirty-six.
+3: Is that a lot?
+1: That's what you've fed in since twenty twelve. It's fine.
+1: What I can't tell you today is whether there's room for the heat pump's breaker. It's full. There's no free slot that I can see.
+2: So a new cabinet?
+1: I don't know. Maybe just a small sub-distribution. The electrician has to look at it. I'll put not sure.
+2: Does the cabinet have a number? The grid operator asked me that once.
+1: There's usually a sticker.
++5
+1: I don't see one. Do you know it?
+2: No idea.
+1: Then we leave that open.
++40
+1: Outside. Where should the unit go?
+3: Not under our bedroom window, please.
+2: I thought next to the terrace. Short way to the basement.
+3: That is under the bedroom window, Uwe.
+1: What about behind the garage? It's a few metres more pipe, but nobody sleeps there.
+3: Yes. Behind the garage.
+2: Fine. Behind the garage.
+1: And the neighbours, the house back there?
+2: The Hansens. They're far. Sixty metres at least.
+1: Let me take the rangefinder.
++10
+1: Thirty-four metres to their wall.
+2: Thirty-four? I'd have bet on sixty.
+1: Everyone does. Thirty-four is no problem at all.
++35
+1: Last part, paperwork. With a heat pump you get reduced grid fees. Module one is a flat discount, over your normal meter. Module two is a lower price per kilowatt hour, but it needs a separate meter for the heat pump.
+2: What's better for us?
+1: With your consumption and the PV, module two. You'd save about a hundred and fifty more a year.
+2: Then module two.
+3: Another meter?
+1: Yes, we apply for it. One more meter in the cabinet.
+2: Do it.
+1: And the control box talks to the heat pump digitally, over EEBUS. That's standard with us.
+2: Okay.
+1: Then I need the date of birth of whoever holds the electricity contract.
+2: That's my wife.
+3: Twenty-second of August, nineteen sixty-four.
+1: Twenty-second of August sixty-four. Thank you.
+1: That's everything. You'll get the offer on Monday.
+3: And the price?
+1: Roughly thirty-two thousand before subsidy. But let me calculate it properly.
+2: Okay. Thank you for coming.
+1: Thank you for the coffee.

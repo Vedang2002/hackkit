@@ -280,10 +280,28 @@ def read_sources(vid: str, run_id: int) -> int:
     everything = [f for g in cl.groups(comp) for f in g]
     jobs = [(src, g) for src in todo
             for g in ([everything] if sum(len(x["text"]) for x in src["segments"]) < SHORT_SOURCE else cl.groups(comp))]
+    jobs += [(src, None) for src in todo]  # one more pass per source: risks that were said and that no field asks for
     system = _prompt("conversation")
+
+    def risks(src):
+        meta, by_i, out = {}, {s["i"]: s for s in src["segments"]}, []
+        try:
+            got = llm.json_call(_prompt("said"), f'Source: {src["kind"].replace("_", " ")} "{src["name"]}"\n\n{_lines(src)}\n\nReply as JSON.',
+                                model=config.MODEL_READ, max_tokens=900, meta=meta, effort=config.EFFORT["read"]).get("risks") or []
+            for x in got if isinstance(got, list) else []:
+                ev = _verified(src, by_i, x.get("evidence")) if isinstance(x, dict) else []
+                if ev and str(x.get("text") or "").strip():  # said, and the quote is really there
+                    out.append({"level": x.get("level") if x.get("level") in ("high", "medium", "low") else "medium",
+                                "text": str(x["text"]).strip()[:240], "evidence": ev})
+        except Exception as e:  # the answers do not depend on this pass
+            meta["error"] = f"{type(e).__name__}: {e}"
+        store.log_step(run_id, "said", f'{src["id"]} · risks that were said', {"risks": [r["text"] for r in out], **meta})
+        return src["id"], out[:6]
 
     def one(job):
         src, group = job
+        if group is None:
+            return risks(src)
         meta = {}
         user = (f'Source: {src["kind"].replace("_", " ")} "{src["name"]}"\n\n{_lines(src)}\n\nFields to fill from this source:\n'
                 + "\n".join(cl.describe(f) for f in group) + "\n\nAnswer as JSON.")  # source first: shared, cacheable prefix
@@ -296,8 +314,12 @@ def read_sources(vid: str, run_id: int) -> int:
                        {"answers": len(answers or {}), "unverified": sum(1 for a in (answers or {}).values() if not a["evidence"]), **meta})
         return src["id"], answers
 
-    results = _pool(one, jobs)
+    done = _pool(one, jobs)
+    results = [r for r, (_, g) in zip(done, jobs) if g is not None]
     with visits.edit(vid) as s2:
+        for (sid, found), (_, g) in zip(done, jobs):
+            if g is None:
+                s2["candidates"].setdefault("said", {})[sid] = found
         for src in s2["sources"]:
             mine = [a for sid, a in results if sid == src["id"]]
             if mine and all(a is not None for a in mine):  # a failed group leaves the source unread: the next run retries
@@ -545,13 +567,16 @@ def assess(vid: str, run_id: int) -> str:
     answers = [{"field": f["alias"], "question": f["title"], "answer": it["display"], "status": it["status"], "note": it["note"]}
                for f in comp["fields"] if f["type"] in ("Radio", "Checkbox", "Freetext")
                for it in [st["items"].get(f["id"]) or {}] if it.get("display") or it.get("note")]
-    key = _key([pics, answers])
+    heard = [r for found in (st["candidates"].get("said") or {}).values() for r in found]
+    said = [{"said": f"Q{i + 1}", "level": r["level"], "what": r["text"], "quote": r["evidence"][0]["quote"]} for i, r in enumerate(heard)]
+    key = _key([pics, answers, said])
     if st.get("risk_key") == key:
         return "unchanged"
     flags, meta = [], {}
-    if pics or answers:
+    if pics or answers or said:
         data = llm.json_call(_prompt("flags"), "Photos:\n" + "\n".join(json.dumps(p, ensure_ascii=False) for p in pics) + "\n\nAnswers:\n"
-                             + "\n".join(json.dumps(a, ensure_ascii=False) for a in answers) + "\n\nList the flags as JSON.",
+                             + "\n".join(json.dumps(a, ensure_ascii=False) for a in answers) + "\n\nSaid during the visit:\n"
+                             + ("\n".join(json.dumps(q, ensure_ascii=False) for q in said) or "(nothing)") + "\n\nList the flags as JSON.",
                              model=config.MODEL_JUDGE, max_tokens=1200, meta=meta, effort=config.EFFORT["judge"])
         by_alias = {p["alias"]: p["id"] for p in everyone}
         for x in data.get("flags") or []:
@@ -559,9 +584,11 @@ def assess(vid: str, run_id: int) -> str:
                 continue
             pids = [by_alias[a] for a in _strs(x.get("photos")) if a in by_alias]
             fids = [comp["by_alias"][a.upper()]["id"] for a in _strs(x.get("fields")) if a.upper() in comp["by_alias"]]
-            if pids or fids:  # no flag without evidence
+            quotes = [heard[int(q[1:]) - 1]["evidence"][0] for q in _strs(x.get("said"))
+                      if re.fullmatch(r"Q\d+", q) and 0 < int(q[1:]) <= len(heard)]
+            if pids or fids or quotes:  # no flag without evidence
                 flags.append({"level": x.get("level") if x.get("level") in LEVELS else "medium", "kind": "risk",
-                              "text": str(x["text"]).strip()[:300], "photos": pids, "fields": fids})
+                              "text": str(x["text"]).strip()[:300], "photos": pids, "fields": fids, "quotes": quotes})
     with visits.edit(vid) as s2:
         s2["risk_flags"], s2["risk_key"] = flags[:8], key
     store.log_step(run_id, "flags", "risks for the planner", {"flags": [x["text"] for x in flags[:8]], **meta})
@@ -834,19 +861,28 @@ def ask_draft(vid: str) -> dict:
 
 
 # ------------------------------------------------------------------ voice: a correction or a note
-def hear(vid: str, text: str, run_id: int | None = None) -> dict:
+def hear(vid: str, text: str, run_id: int | None = None, focus: str | None = None) -> dict:
     """What the consultant said on site. Clear statements change fields at once (one small call); anything
-    else about the home is kept as a voice note and read by the normal pipeline. Returns what happened."""
+    else about the home is kept as a voice note and read by the normal pipeline. Returns what happened.
+    focus: the field the consultant is looking at while speaking. A bare answer ("35225", "not sure") belongs there."""
     st = visits.load(vid)
     comp = cl.compile_checklist(st["checklist"])
     fields = [f for g in cl.groups(comp) for f in g if f["id"] not in (st.get("hidden") or [])]
     now = "\n".join(f'{cl.describe(f)}\n    now: {json.dumps((st["items"].get(f["id"]) or {}).get("display") or "")}' for f in fields)
-    meta, changed = {}, []
-    try:
-        data = llm.json_call(_prompt("voice"), f"Said: {json.dumps(text)}\n\nFields:\n{now}\n\nReply as JSON.",
-                             model=config.MODEL_VOICE, max_tokens=700, meta=meta, effort=config.EFFORT["fast"])
-    except Exception as e:  # if the router fails, nothing is lost: the words are kept as a note
-        data, meta["error"] = {"keep_as_note": True}, f"{type(e).__name__}: {e}"
+    at = next((f for f in fields if f["id"] == focus), None)
+    said, meta, changed = text.strip().strip(".!?,;").strip(), {}, []
+    if at and at["type"] in cl.CHOICE and cl.clean_value(at, said) is not None:  # an option, said as it is written: no model needed
+        data = {"changes": [{"field": at["alias"], "value": [said]}], "keep_as_note": False}
+    else:
+        looking = (f'The consultant is looking at this field while speaking: {at["alias"]} "{at["title"]}". If what was said can be '
+                   f'the answer to it, it is the answer to it.\n\n') if at else "The consultant is not looking at a particular field.\n\n"
+        try:
+            data = llm.json_call(_prompt("voice"), f"Said: {json.dumps(text)}\n\n{looking}Fields:\n{now}\n\nReply as JSON.",
+                                 model=config.MODEL_VOICE, max_tokens=700, meta=meta, effort=config.EFFORT["fast"])
+        except Exception as e:  # if the router fails, nothing is lost: the words are kept as a note
+            data, meta["error"] = {"keep_as_note": True}, f"{type(e).__name__}: {e}"
+        if at and at["type"] == "Freetext" and not data.get("changes") and 0 < len(said.split()) <= 8:
+            data = {"changes": [{"field": at["alias"], "value": said}], "keep_as_note": False}  # a few words, said at a text field
     for c in data.get("changes") or []:
         f = comp["by_alias"].get(str(c.get("field", "")).strip().upper()) if isinstance(c, dict) else None
         if f and f["type"] != "Image" and cl.clean_value(f, c.get("value")) is not None:

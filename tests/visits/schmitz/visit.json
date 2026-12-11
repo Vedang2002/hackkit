@@ -1,0 +1,15 @@
+{
+ "name": "Schmitz · flag it, don't invent it",
+ "about": "Our own visit: a conversation we wrote and 8 photos we generated for it (tests/visits/schmitz/). The owner is 83, mishears questions and leaves the decisions to her son, who arrives late. The cellar is dark, the meter cannot be read and its number is only half read out, the connection box is sealed, the roof pitch is never measured, a mid-terrace house fits no option, the garage roof is Eternit, and the offer she mentions is for her son's house. She corrects her own date of birth. Much of this checklist must stay open, and say why.",
+ "transcript": "transcript.json",
+ "photos": [
+  "01",
+  "02",
+  "03",
+  "04",
+  "05",
+  "06",
+  "07",
+  "08"
+ ]
+}

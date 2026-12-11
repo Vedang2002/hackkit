@@ -1,0 +1,123 @@
+# meeting: First appointment - PV and heat pump
+# Speaker 1 = consultant, Speaker 2 = Mr. Aydin, Speaker 3 = his wife
+1: Hello, Mr. Aydin? Lena Vogt, we spoke on the phone.
+2: Yes, come in. Careful, the dog is friendly but he jumps.
+1: Oh, hello you. What's his name?
+2: Bruno. Bruno, down. Sorry.
+1: No problem. So, you were interested in solar and a heat pump, both?
+2: Both, yes. The gas bill is killing us.
+1: Okay. Before we walk around, a few basics. This is a semi-detached house, right?
+2: Yes. The other half belongs to the Kowalskis. We share the middle wall.
+1: And you're the owner?
+2: Well. It's still in my mother's name. She's in a care home now, I have power of attorney for everything. We live here, my wife and I.
+1: Okay, so your mother is the owner, and you'd sign with the power of attorney. Good to know, I'll note that.
+2: Yes.
+1: Is the house listed? Heritage protection?
+2: No. It's from sixty-four, nothing special.
+1: When would you want this done?
+2: As soon as possible, honestly. Before the winter.
+1: Mm-hmm. Have you had other offers?
+2: One. From EnerSol, last week. Thirty-one thousand for the solar alone, I nearly fell off my chair.
+1: Okay. How big was that system?
+2: Nine point six kilowatt peak, they said.
+1: And what do you have in mind yourself?
+2: Fill the roof. As much as fits. And the carport too, if that works.
+1: We'll look at the carport. Do you want an energy manager with it? An app that shows what's produced and steers the heat pump?
+2: No. No app nonsense. My wife says we have enough apps. It should just run.
+1: Fair enough. No energy manager.
++40
+1: Let's start outside. Which way does the roof face?
+2: South, the garden side. The street side is north.
+1: Good. Do you know the roof pitch?
+2: Forty-five degrees. It's steep.
+1: Let me check with the phone.
++8
+1: Thirty-eight. Thirty-eight degrees.
+2: Really? It looks steeper.
+1: It always does from below. And the tiles?
+2: Frankfurt pans, I think. The normal concrete ones.
+1: I'll take a close-up later and look at it properly. Is there a spare one?
+2: Behind the shed.
+1: Okay. What are those two panels up there, next to the roof window?
+2: Which ones?
+1: The dark ones, with the pipes.
+2: Oh, those. My father put those in, in the nineties. For hot water. They've been dead for ten years. Disconnected.
+1: So there is a solar thermal system on the roof, it's just not in use.
+2: If you want to call it that. Yes.
+1: I ask because on the phone you said there's nothing on the roof.
+2: I forgot about them, honestly.
+1: No problem. We'd take them down. I'll photograph them.
++25
+1: Now the carport. That roof is corrugated sheets.
+2: Yes, fibre cement. My father built it in seventy-eight or so.
+1: Then I have to be honest with you, we can't mount anything on that. Sheets from that time can contain asbestos. Nobody drills into that.
+2: Ah. Hm. So no carport.
+1: Not on that roof. If you ever replace it, we can talk again.
+2: Okay.
+1: Scaffolding. On the garden side that's easy, lawn. And on the street side?
+2: There's the pavement, and then our front garden, one metre fifty maybe.
+1: That's enough. And the side, between your house and the garage?
+2: That's tight. The bins are there. Eighty centimetres, maybe.
+1: We don't need the side. Front and back is fine, scaffolding is no problem. I'll take a picture of the side anyway.
++45
+1: Where's your heating?
+2: In the utility room, behind the kitchen. Not in the basement, we don't have one.
+1: No basement, okay.
++10
+1: Ah, a combi boiler. Gas.
+2: Yes. It's from two thousand nine.
+1: And hot water comes straight from this, no tank?
+2: No tank. It heats the water when you open the tap. In the upstairs bathroom there's an extra electric one, because it takes so long.
+1: An instantaneous heater upstairs. Okay. Then with the heat pump you'd get a hot water tank, there's no way around that. Is there room here?
+2: If the washing machine moves, yes.
+1: How wide is the door to this room?
++9
+1: Sixty-eight. And the height, one ninety-four.
+2: Is that enough?
+1: The indoor unit is sixty wide, it fits. And the way in from the front door, the hallway, eighty-two at the narrowest. So the utility room door is the tight spot, sixty-eight by one ninety-four.
+2: Okay.
+1: Where do you see the outdoor unit?
+2: In the garden, by the fence. Next to the terrace.
++30
+1: Here?
+2: Yes.
+1: How far is the Kowalskis' house wall from here? It looks close.
+2: Five, six metres?
+1: I'll measure.
++12
+1: Two eighty. Two metres eighty to their wall.
+2: Oh.
+1: That's close, we'll have to check the noise calculation. It can work with a quiet unit, but I can't promise it today.
+2: Okay.
++35
+1: The meter cabinet?
+2: In the hallway, behind the coats. But my electrician said it's ancient, it has to be replaced anyway.
+1: Let's see.
++7
+1: No, this is fine. That's a modern cabinet. It was done, what, ten years ago?
+2: Two thousand fifteen, after the water damage. Oh. Then he meant the old one.
+1: Probably. This one stays. There's even a free slot. No replacement needed.
+2: That's good news for once.
+1: I'll read the meter number. One E B Z, zero three zero zero, one one four, five five seven.
+1: And the reading, one point eight point zero, twenty-one thousand four hundred eighty-two.
+2: Mm-hmm.
+1: Just this one meter?
+2: Just one.
++30
+1: Okay, let's sit down for a minute. For the grid operator I need a date of birth. Yours, or your mother's, since she's the owner?
+2: The electricity contract is in my name. Third of November, seventy-nine.
+1: Third of November nineteen seventy-nine. Good.
+3: Deniz, your sister called, she's coming at four.
+2: Okay. That's my wife.
+1: Hello!
+3: Hello. Are you nearly done? I need the kitchen.
+1: Ten minutes.
+1: So, timing. You said before winter.
+2: Yes, but. My sister reminded me. My niece's wedding is in our garden, in May. I can't have a building site before that.
+1: So after May.
+2: After May. So, what is that, five months from now. Let's say that. Four to six months.
+1: Okay, in four to six months. I'll put that.
+2: Sorry, I know I said as soon as possible.
+1: No, better we know now. I'll send you the offer by Friday.
+2: Good. Thank you.
+1: Thank you, and say goodbye to Bruno for me.

@@ -1,0 +1,103 @@
+# meeting: First appointment - PV and heat pump, terraced house
+# Speaker 1 = consultant, Speaker 2 = Mrs. Schmitz (83, hard of hearing), Speaker 3 = her son, who arrives late
+1: Good afternoon, Mrs. Schmitz. Tom Keller. Your son arranged the appointment.
+2: Yes, yes. Come in. He's coming later, he's always late.
+1: No problem. We can start.
+2: Do you want cake? I baked.
+1: Later, gladly. First a few questions. Do you own the house?
+2: Since nineteen seventy-one. My husband and I bought it. He died four years ago. Now it's mine.
+1: I'm sorry. And you live here alone?
+2: Alone, yes. Forty years in this house. No, fifty.
+1: It's a terraced house, in the middle of the row.
+2: In the middle. Neighbours left and right. Good neighbours.
+1: Is it a listed building?
+2: What?
+1: Listed. Heritage protection. Is the house protected?
+2: Oh. No. Nobody protects these.
+1: How old is the heating?
+2: Yes, it's warm enough. I can't complain.
+1: No, I mean the age. When was the boiler put in?
+2: Oh, the age. My husband had it done. Ninety-eight? Ninety-nine? Before the euro.
+1: Okay, late nineties. Gas?
+2: Gas, yes.
+1: And the hot water, does that come from the boiler too?
+2: There's a tank in the cellar. A white one.
+1: Do you know how big?
+2: No.
+1: Okay. I'll look at it.
++20
+1: Your son said you're interested in solar panels and a heat pump.
+2: He is interested. I'm eighty-three. He says the house should be modern when he gets it.
+1: So what would you like? A big solar system, a small one?
+2: I don't know. Ask him.
+1: Okay. And when should it be done?
+2: He decides that. I just want it warm.
+1: Fine, I'll ask him when he comes.
+1: Has anyone else made you an offer?
+2: My son got one. For his own house, in Bonn. Forty thousand, he said. Madness.
+1: But for this house, nobody?
+2: Nobody. Only you.
++15
+1: The roof. Was it ever redone?
+2: Two thousand ten. After the storm. New tiles, the flat dark ones. The roofer said they hold better.
+1: Flat tiles, okay. Dark grey?
+2: Anthracite, he called it.
+1: Do you know the pitch?
+2: The what?
+1: How steep the roof is.
+2: Steep. I don't go up there.
+1: I'll measure it from the garden later.
+1: And the garage, at the back?
+2: That's still the old roof. Eternit, from the sixties. My husband always said, never drill into it.
+1: Your husband was right. That can contain asbestos. We leave the garage alone.
+2: Good.
++30
+1: May I see the cellar?
+2: The stairs are steep. Hold the rail.
+1: Thanks.
++12
+1: It's dark down here.
+2: The bulb is broken. My son was going to fix it.
+1: I've got my phone light. That's the boiler. And the tank. I'd say a hundred and twenty litres.
+1: Let me measure the door.
++10
+1: Seventy wide. One eighty-eight high. And the stairs, seventy-five.
+2: Is that bad?
+1: It's tight but it works.
+1: Where's the meter?
+2: In the cellar corridor. In the wooden box.
++8
+1: Okay. That's an old one. Wooden board, screw fuses. This has to be replaced before anything gets connected.
+2: Is that expensive?
+1: About three thousand. I'm sorry.
+2: Tell my son, not me.
+1: I'll read the meter. It's hard to see. One I T R, zero zero four four, nine one, no, nine seven. I can't read the rest. The glass is fogged.
+1: I'll take a photo and try again in better light.
+1: And this grey box is the house connection. It's sealed, I can't open it. So I can't see the main fuse.
+2: Is that important?
+1: For the heat pump, yes. The grid operator has to tell us. I'll note it as open.
++25
+3: Hello? Mum?
+2: Down here! In the cellar!
+3: Hello. Sorry, traffic. Markus Schmitz.
+1: Tom Keller. We're nearly through. A few questions for you.
+3: Sure.
+1: How big should the solar system be?
+3: What fits on the south side. I calculated about seven kilowatt peak. Seven, eight.
+1: Seven to eight. Okay.
+3: And I want the app. Energy management, the whole thing. I'm an engineer, I want to see the numbers.
+1: With energy manager, good. When should we install?
+3: Not this year. Mum's having a hip operation in the autumn. Next spring. So in, what, nine months.
+1: Six to twelve months, then.
+3: Yes.
+1: For the grid operator I need the date of birth of the contract holder. That's your mother?
+3: Yes. Mum, your birthday.
+2: Twelfth of June. No. Eleventh. My husband was the twelfth. Eleventh of June, nineteen forty-two.
+1: Eleventh of June nineteen forty-two.
+2: Yes.
+1: And the heat pump outside. I'd put it in the back garden, by the garage wall.
+3: How far from the neighbours? They're close on both sides.
+1: I measured from that spot earlier: four metres twenty to the fence, six metres ten to the next house wall.
+3: Six ten. Okay.
+1: Good. Then I have what I need. Mrs. Schmitz, now I'd like that cake.
+2: Finally.

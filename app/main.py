@@ -407,31 +407,31 @@ class SayIn(BaseModel):
     text: str
 
 
-def _heard(vid: str, text: str, mode: str = "") -> dict:
+def _heard(vid: str, text: str, mode: str = "", field: str = "") -> dict:
     if not text.strip():
         raise HTTPException(400, "nothing was said")
     if mode == "note":  # while capturing: keep it as a note, read it when the checklist is filled
         visits.add_source(vid, "voice_note", "Voice note", [{"speaker": "Consultant", "text": text.strip()}])
         return {"text": text.strip(), "changed": [], "kept_as_note": True, "reply": "Note added."}
-    out = pipeline.hear(vid, text.strip())
+    out = pipeline.hear(vid, text.strip(), focus=field or None)
     if out["kept_as_note"]:
         _start(vid, "voice note")
     return out
 
 
 @app.post("/api/visits/{vid}/voice")
-async def visit_voice(vid: str, request: Request, mode: str = ""):
+async def visit_voice(vid: str, request: Request, mode: str = "", field: str = ""):
     """Body = a short recording. It is transcribed, then treated as a correction or a note."""
     _visit(vid)
     try:
         text = llm.transcribe(await request.body(), request.headers.get("content-type") or "audio/webm")
     except Exception as e:
         raise HTTPException(502, f"could not transcribe: {e}")
-    return _heard(vid, text, mode)
+    return _heard(vid, text, mode, field)
 
 
 @app.post("/api/visits/{vid}/say")
-def visit_say(vid: str, body: SayIn, mode: str = ""):
+def visit_say(vid: str, body: SayIn, mode: str = "", field: str = ""):
     """The same as /voice, for typed input."""
     _visit(vid)
-    return _heard(vid, body.text, mode)
+    return _heard(vid, body.text, mode, field)

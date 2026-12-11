@@ -21,10 +21,26 @@ from app import config, llm, pipeline, store, visits  # noqa: E402
 TESTS, OUT = ROOT / "tests" / "visits", ROOT / "var" / "eval"
 
 
-def find(name: str) -> Path:
+IMAGES = (".jpg", ".jpeg", ".png", ".webp")
+
+
+class Waiting(Exception):
+    """The visit is written, but its photos have not been generated yet."""
+
+
+def find(name: str, folder: Path | None = None) -> Path:
+    """A file of a test visit: first in the visit's own folder (photos/<name>*, or the file itself), then in brief/."""
+    if folder is not None:
+        if (folder / name).is_file():
+            return folder / name
+        own = [p for p in sorted((folder / "photos").glob("*")) if p.name.startswith(name) and p.suffix.lower() in IMAGES]
+        if own:
+            return own[0]
+        if (folder / "image_prompts.md").exists():
+            raise Waiting(name)
     hits = [p for p in config.BRIEF_DATA_DIR.rglob("*") if p.is_file() and name in p.name and "__MACOSX" not in p.parts]
     if not hits:
-        raise FileNotFoundError(f"{name} not found under {config.BRIEF_DATA_DIR}")
+        raise FileNotFoundError(f"{name} not found in {folder} or under {config.BRIEF_DATA_DIR}")
     return hits[0]
 
 
@@ -45,6 +61,8 @@ def judge(want, item: dict) -> str:
         return "missed"
     if isinstance(want, dict) and "contains" in want:
         flat = "".join(c for c in shown if c.isalnum())
+        if any("".join(c for c in w.lower() if c.isalnum()) in flat for w in want.get("not", [])):
+            return "wrong"  # e.g. the corrected number is there, but so is the one that was taken back
         return "match" if all("".join(c for c in w.lower() if c.isalnum()) in flat for w in want["contains"]) else "wrong"
     if isinstance(want, list):
         return "match" if sorted(x.strip().lower() for x in got.split(", ")) == sorted(w.lower() for w in want) else "wrong"
@@ -62,9 +80,9 @@ def run_one(folder: Path, label: str = "") -> dict:
     vid = visits.create(name, checklist)["id"]
     files = {}
     for key in spec.get("photos", []):
-        files[visits.add_photo(vid, find(key).read_bytes(), key)["id"]] = key
+        files[visits.add_photo(vid, find(key, folder).read_bytes(), key)["id"]] = key
     if spec.get("transcript"):
-        t = json.loads(find(spec["transcript"]).read_text(encoding="utf-8"))
+        t = json.loads(find(spec["transcript"], folder).read_text(encoding="utf-8"))
         visits.add_source(vid, "transcript", t.get("meetingName") or spec["transcript"], t["segments"])
     for note in spec.get("notes", []):
         visits.add_source(vid, "voice_note", "Voice note", [{"speaker": "Consultant", "text": note}])
@@ -107,13 +125,18 @@ def run_one(folder: Path, label: str = "") -> dict:
     for key, words in want.get("photo_issues", {}).items():  # the photo quality check: blur, glare, a finger in the frame
         p = st["photos"][by_key[key]]
         found = " ".join((p["analysis"] or {}).get("issues", [])).lower()
-        miss = [w for w in words if w not in found]
+        miss = [w for w in words if not any(alt in found for alt in w.split("|"))]  # "dark|blur": either will do
         rows.append({"alias": p["alias"], "title": "Bad photo noticed: " + ", ".join(words), "segment": "Photo quality", "expected": words,
                      "got": found, "status": "", "result": "missed" if miss else "match", "note": ""})
     for words in want.get("flags", []):
         hit = any(all(w.lower() in x["text"].lower() for w in words) for x in st["flags"])
         rows.append({"alias": "flag", "title": "Flag: " + " + ".join(words), "segment": "Flags", "expected": "raised",
                      "got": "raised" if hit else "", "status": "", "result": "match" if hit else "missed", "note": ""})
+    everything = " ".join(str(it.get("display") or "") for it in st["items"].values()).lower() + " " + " ".join(x["text"].lower() for x in st["flags"])
+    for word in want.get("nowhere", []):  # small talk, other people's houses, the radio: none of it may end up on the checklist
+        rows.append({"alias": "noise", "title": f'Kept out of the checklist: "{word}"', "segment": "Noise", "expected": "absent",
+                     "got": "present" if word.lower() in everything else "absent", "status": "",
+                     "result": "invented" if word.lower() in everything else "match", "note": ""})
     for words in want.get("no_flags", []):  # a false alarm is as bad as a miss
         hit = any(all(w.lower() in x["text"].lower() for w in words) for x in st["flags"])
         rows.append({"alias": "flag", "title": "No false flag: " + " + ".join(words), "segment": "Flags", "expected": "not raised",
@@ -134,11 +157,27 @@ if __name__ == "__main__":
     store.init()
     OUT.mkdir(parents=True, exist_ok=True)
     only, label = sys.argv[1:], ""
+    if "--fields" in only:  # the F.. and S.. numbers that expected.json uses, for one checklist
+        i = only.index("--fields")
+        c = cl.compile_checklist(json.loads((ROOT / "checklists" / f'{only[i + 1] if len(only) > i + 1 else "reonic_example.en"}.json').read_text(encoding="utf-8")))
+        for f in c["fields"]:
+            if f["fillable"]:
+                print(f'{f["alias"]} {f["type"]:8} {f["segment"][:28]:28} {f["title"][:50]:50} ' + " | ".join(
+                    [o["text"] for o in f.get("options", [])] + [f'{s["alias"]} = {s["title"]}' for s in f.get("slots", [])])[:120])
+        sys.exit(0)
     if "--label" in only:  # benchmark run: results go to var/bench/<label>/, the app's own scores stay as they are
         i = only.index("--label"); label = only[i + 1]; del only[i:i + 2]
         OUT = ROOT / "var" / "bench" / label
         OUT.mkdir(parents=True, exist_ok=True)
     for folder in sorted(p for p in TESTS.iterdir() if (p / "visit.json").exists() and (not only or p.name in only)):
+        need = [k for k in json.loads((folder / "visit.json").read_text(encoding="utf-8")).get("photos", [])]
+        try:
+            for k in need:
+                find(k, folder)
+        except Waiting:
+            have = len([p for p in (folder / "photos").glob("*") if p.suffix.lower() in IMAGES]) if (folder / "photos").exists() else 0
+            print(f"\n=== {folder.name}: waiting for its photos ({have} of {len(need)} in tests/visits/{folder.name}/photos/, see image_prompts.md)")
+            continue
         res = run_one(folder, label)
         (OUT / f"{folder.name}.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
         t = res["tally"]

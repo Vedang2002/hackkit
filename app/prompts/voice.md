@@ -22,3 +22,8 @@ Rules:
 - "keep_as_note": true if what was said contains any information about the home or the customer that your
   changes do not fully cover (it is then read like any other source); false for a pure correction or for
   anything not about the visit.
+- If the consultant is looking at a field (it is named above the fields), a short answer with nothing else in
+  it ("35225", "not sure", "about twelve metres") is the answer to that field. A full sentence that names
+  something else ("the tiles are beaver tail") still goes to the field it is about.
+- If the consultant is not looking at a field, a bare value that does not say what it is (just a number, a
+  name, "yes") is not put anywhere: change nothing and keep it as a note.

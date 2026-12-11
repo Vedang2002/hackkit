@@ -1,0 +1,108 @@
+{
+ "fields": {
+  "F01": "7-10 kWp",
+  "F02": "Yes",
+  "F03": "In 6-12 months",
+  "F04": "No",
+  "F06": "No",
+  "F07": "Owner and primary residence",
+  "F12": null,
+  "F13": "Flat tile",
+  "F16": "Yes",
+  "F17": null,
+  "F18": [
+   "Hot water storage tank"
+  ],
+  "F19": null,
+  "F21": {
+   "contains": [
+    "120"
+   ]
+  },
+  "F23": {
+   "contains": [
+    "70",
+    "188"
+   ]
+  },
+  "F29": "5-10 m",
+  "F31": {
+   "contains": [
+    "11",
+    "1942"
+   ]
+  },
+  "F36": null,
+  "F37": {
+   "contains": [
+    "cellar"
+   ]
+  },
+  "F39": null,
+  "F47": {
+   "contains": [
+    "11",
+    "1942"
+   ]
+  },
+  "F50": null
+ },
+ "photos": {
+  "01": [
+   "S02",
+   "S01",
+   "S03"
+  ],
+  "02": [
+   "S07"
+  ],
+  "03": [
+   "S05"
+  ],
+  "04": [
+   "-",
+   "S13",
+   "S17"
+  ],
+  "05": [
+   "S15"
+  ],
+  "06": [
+   "S11",
+   "S03",
+   "S01"
+  ],
+  "07": [
+   "-",
+   "S09"
+  ],
+  "08": [
+   "-"
+  ]
+ },
+ "photo_issues": {
+  "02": [
+   "dark"
+  ],
+  "04": [
+   "glare|reflect|blur|dark"
+  ],
+  "08": [
+   "blur"
+  ]
+ },
+ "flags": [
+  [
+   "asbestos"
+  ],
+  [
+   "meter cabinet"
+  ],
+  [
+   "main fuse"
+  ]
+ ],
+ "nowhere": [
+  "Bonn"
+ ]
+}

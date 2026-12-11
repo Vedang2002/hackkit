@@ -1,0 +1,121 @@
+{
+ "fields": {
+  "F01": {
+   "is": "As much as possible",
+   "from": "message"
+  },
+  "F03": {
+   "is": "In 6-12 months",
+   "from": "message"
+  },
+  "F04": {
+   "is": "Yes",
+   "from": "message"
+  },
+  "F06": {
+   "is": "No",
+   "from": "message"
+  },
+  "F07": {
+   "is": "Owner only",
+   "from": "message"
+  },
+  "F08": "Yes",
+  "F12": {
+   "contains": [
+    "2"
+   ],
+   "not": [
+    "3"
+   ]
+  },
+  "F13": {
+   "any_of": [
+    "Other",
+    null
+   ]
+  },
+  "F16": "Yes",
+  "F17": null,
+  "F18": [
+   "Hot water storage tank"
+  ],
+  "F21": {
+   "contains": [
+    "300"
+   ],
+   "not": [
+    "200"
+   ]
+  },
+  "F31": {
+   "contains": [
+    "1968"
+   ],
+   "from": "message"
+  },
+  "F34": "Yes",
+  "F35": {
+   "contains": [
+    "600"
+   ]
+  },
+  "F36": {
+   "contains": [
+    "1EMH0007441902"
+   ]
+  },
+  "F37": {
+   "contains": [
+    "basement"
+   ]
+  },
+  "F39": "Multi-family house",
+  "F22": {
+   "status": "missing"
+  },
+  "F29": null,
+  "F33": null
+ },
+ "photos": {
+  "01": [
+   "S02"
+  ],
+  "02": [
+   "S03",
+   "S02"
+  ],
+  "03": [
+   "S05"
+  ],
+  "04": [
+   "S13",
+   "S17",
+   "-"
+  ],
+  "05": [
+   "S01"
+  ],
+  "06": [
+   "S01",
+   "S02",
+   "-"
+  ],
+  "07": [
+   "S07"
+  ],
+  "08": [
+   "-"
+  ]
+ },
+ "flags": [
+  [
+   "meter"
+  ]
+ ],
+ "no_flags": [
+  [
+   "asbestos"
+  ]
+ ]
+}
