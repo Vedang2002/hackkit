@@ -291,6 +291,7 @@ def merge_photos(cl: Checklist, state: dict, photos: list) -> tuple[dict, list]:
             st.update(status="missing", note="No photo yet.")
 
     # 2. facts read off photos
+    slots_of = {p["file"]: p.get("slot_ids", []) for p in photos}
     by_item: dict[str, list] = {}
     for p in photos:
         for f in p.get("facts", []):
@@ -333,6 +334,22 @@ def merge_photos(cl: Checklist, state: dict, photos: list) -> tuple[dict, list]:
             continue
         photo_vals = {tuple(sorted(e["parts"])) for e in seen} if item.type != "Freetext" else set()
         if len(photo_vals) > 1:
+            # prefer photos taken for this item's own upload slot (the tile close-up over a shed in the background)
+            # the photo item nearest to this question in the checklist (same segment) is its own evidence slot
+            pos = {i.id: n for n, i in enumerate(cl.items)}
+            imgs = [i for i in cl.items if i.type == "Image" and (i.block, i.segment) == (item.block, item.segment)]
+            near = min(imgs, key=lambda i: abs(pos[i.id] - pos[item.id]), default=None)
+            own_slots = {o["id"] for o in near.options} if near else set()
+            own = [e for e in seen if set(slots_of.get(e["file"], [])) & own_slots]
+            own_vals = {tuple(sorted(e["parts"])) for e in own}
+            if len(own_vals) == 1:
+                others = photo_vals - own_vals
+                names = ", ".join(", ".join(item.option_text(x) for x in v) for v in others)
+                flags.append({"severity": "medium", "kind": "observation", "item_id": item_id, "file": None,
+                              "text": f"{item.title}: other photos show {names}. A second building or roof?"})
+                seen = own
+                photo_vals = own_vals
+        if len(photo_vals) > 1:
             names = " vs ".join(", ".join(item.option_text(x) for x in v) for v in photo_vals)
             files = ", ".join(sorted({e["file"][23:29] for e in seen}))
             st.update(status="conflict", confidence=0.3, note=f"Photos disagree: {names}. Same roof/object, or a second one?")
@@ -352,9 +369,13 @@ def merge_photos(cl: Checklist, state: dict, photos: list) -> tuple[dict, list]:
             st.update(parts=pv, status="filled", confidence=0.95, note="From photo; not said in the conversation.")
         elif set(st["parts"]) == set(pv):
             st.update(confidence=0.98, note=(st["note"] + " Photo confirms.").strip())
-        elif strongest <= WEIGHT["guess"]:
+        elif strongest <= WEIGHT["guess"] or not any(h.get("role") == "consultant" for h in talk if h["weight"] >= strongest):
+            # the photo beats a guess, or a layperson's claim; a consultant's own statement/measurement still conflicts
             said = ", ".join(item.option_text(x) for x in st["parts"])
-            st.update(parts=pv, confidence=0.9, note=f"Photo overrides a guess in the conversation ({said}).")
+            who = "a guess" if strongest <= WEIGHT["guess"] else "the homeowner's statement"
+            st.update(parts=pv, confidence=0.9, note=f"Photo overrides {who} in the conversation ({said}).")
+            flags.append({"severity": "medium", "kind": "observation", "item_id": item_id, "file": seen[0]["file"],
+                          "text": f"{item.title}: said {said}, photo shows {', '.join(item.option_text(x) for x in pv)}. Took the photo."})
         else:
             said = ", ".join(item.option_text(x) for x in st["parts"])
             shown = ", ".join(item.option_text(x) for x in pv)

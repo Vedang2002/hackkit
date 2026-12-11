@@ -73,9 +73,25 @@ re-runs only that photo: ~10–20 s.
 complete visits with a known truth. A model first invents a house and its true checklist answers, and plants 5
 traps from a catalogue: guess then measured, homeowner corrected, neighbour's house, consultant suggestion, look-alike
 numbers, never discussed, photo contradicts talk, closed main fuse, old meter cabinet, asbestos roof, glare, late change.
-Then it writes the conversation and generates the photos from that truth. The full pipeline is scored against the
-truth, and each trap is checked to see whether it was caught. Results: see `data/lab/results/synth-score.json`
-(TODO: numbers once the run finishes).
+Then it writes the conversation and generates the photos from that truth.
+The full pipeline (conversation + 8 photos + gate) is scored against the truth, and each trap is checked to see
+whether it was caught.
+
+12 generated visits: **95.7 % of fields right**, 5 invented answers in total, **57/60 traps caught**.
+
+| Trap | Caught | | Trap | Caught |
+|---|---|---|---|---|
+| asbestos roof | 7/7 | | lookalike number | 6/6 |
+| glare unreadable | 3/3 | | never discussed | 6/7 |
+| guess then measured | 5/5 | | old meter cabinet | 3/4 |
+| hidden main fuse | 6/6 | | other property | 6/7 |
+| homeowner corrected | 5/5 | | photo contradicts talk | 4/4 |
+| late change | 2/2 | | suggestion not fact | 4/4 |
+
+One rule came straight out of this test set. At first "photo contradicts talk" was caught 0/4: we flagged a conflict
+each time, but the photo was right (the homeowner said "flat tiles", and the spare tile in the photo is stamped
+"Frankfurter Pfanne"). Now a photo outranks a homeowner's claim (not a consultant's measurement), and when photos
+disagree, the one taken for the question's own upload slot wins over a shed in the background: 4/4.
 
 **Free-text content.** A model judges each free-text answer against the key (correct / partial / wrong), and
 Python counts the verdicts. It found that notes fields dropped facts (building age, oil quantities). One prompt
@@ -122,6 +138,8 @@ Scripts:
 - **The free-text judge is a model.** It can be lenient or strict; it never sees our pipeline's reasoning, only the key and the answer.
 - **The answer keys were written with AI help and reviewed by us**, so a few labels are debatable, e.g. a roof with two tile types.
 - **Voice notes aren't split by speaker.** Every voice-note line is labelled as the consultant.
+- **Photo traps (asbestos, hidden fuse, glare, old cabinet) count as caught when a flag or gate item names them.** That is a keyword check, not a human review.
+- **The photo-over-homeowner rule was found on the same 12 generated visits it is scored on.** Fresh held-out visits are the honest check.
 - **The photo test set is generated**, apart from Reonic's 48 example photos. We have not tested on real photos from a real visit.
 - **"Fixable on site" is the model's judgement.** It can be too eager (asking for extra measurements) or too shy. A sealed grid-operator cover is deliberately not "fixable".
 - **Business numbers** (minutes per checklist by hand, second-visit rate, cost of a missed cabinet) are still to come from Reonic.
