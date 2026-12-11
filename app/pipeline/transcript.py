@@ -128,6 +128,7 @@ talk about other houses and other people, and the consultant makes suggestions t
 
 For EVERY item in the section return one answer:
 - part_ids: the chosen option id(s) for Radio/Checkbox (Radio: at most one). Empty if not settled.
+- planner_lessons on an item: rules a planner taught after correcting earlier visits. Follow them.
 - text: for Freetext the answer itself (numbers with units). If the value was not actually given
   (e.g. "will send it later"), leave text empty. For open "more information / anything else / other wishes" fields
   the planner was not there: keep EVERY relevant fact said about that topic (ages, years, sizes, quantities, brands,
@@ -176,13 +177,28 @@ def answers_schema(items) -> dict:
     }
 
 
-def answers_for_block(cl: Checklist, block: int, segments: list, roles: dict, items: list | None = None) -> list:
+def _with_lessons(item, lessons: dict | None) -> dict:
+    """Item brief + what planners taught about this item (lessons.py). No lessons -> identical brief (cache-stable)."""
+    b = item.brief()
+    taught = (lessons if lessons is not None else load_lessons()).get(item.id, [])
+    if taught:
+        b["planner_lessons"] = [t["lesson"] for t in taught]
+    return b
+
+
+def load_lessons() -> dict:
+    from ..lessons import load
+    return load()
+
+
+def answers_for_block(cl: Checklist, block: int, segments: list, roles: dict, items: list | None = None,
+                      lessons: dict | None = None) -> list:
     items = items if items is not None else [i for i in cl.block_items(block) if i.type in ("Radio", "Checkbox", "Freetext")]
     if not items:
         return []
     system = ANSWER_SYSTEM.replace("{roles}", json.dumps(roles.get("speakers", []))) \
                           .replace("{scope}", json.dumps(roles.get("out_of_scope", [])))
-    user = ("CHECKLIST SECTION: " + cl.blocks[block] + "\n" + json.dumps([i.brief() for i in items], ensure_ascii=False)
+    user = ("CHECKLIST SECTION: " + cl.blocks[block] + "\n" + json.dumps([_with_lessons(i, lessons) for i in items], ensure_ascii=False)
             + "\n\nTRANSCRIPT\n" + render(segments))
     with llm.span(f"S4 answers: {cl.blocks[block]} #{block}", input={"items": len(items)}) as s:
         out = llm.json_call("transcript-answers", system, user, answers_schema(items), max_tokens=12000)

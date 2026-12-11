@@ -240,6 +240,9 @@ def correct(vid: str, item_id: str, body: dict) -> dict:
     valid = {o["id"] for o in item.options}
     lk = {"parts": [p for p in body.get("parts", []) if p in valid], "text": body.get("text", ""),
           "reason": body.get("reason", ""), "status": body.get("status", "filled"), "at": store.now()}
+    if body.get("teach") and lk["reason"].strip():
+        from . import lessons
+        lessons.add(item_id, lk["reason"], source=vid)
     locks = _read(_dir(vid) / "locks.json", {})
     if body.get("unlock"):
         locks.pop(item_id, None)

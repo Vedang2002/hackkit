@@ -170,6 +170,7 @@ class ItemIn(BaseModel):
     reason: str = ""
     status: str = "filled"
     unlock: bool = False
+    teach: bool = False   # also keep the reason as a lesson for every future visit
 
 
 @app.post("/api/visits")
@@ -258,6 +259,30 @@ def visit_flags(vid: str):
 @app.get("/api/visits/{vid}/export")
 def visit_export(vid: str):
     return _visit(visits.export, vid)
+
+
+@app.get("/api/lessons")
+def list_lessons():
+    from . import lessons
+    return lessons.load()
+
+
+@app.post("/api/lessons/{item_id}/check")
+def check_lesson(item_id: str):
+    """Re-run the item on every test visit with and without the lesson: fixed / broke / same."""
+    from . import lessons
+    from .checklist import default_checklist
+    cl = default_checklist()
+    if item_id not in cl.by_id:
+        raise HTTPException(404, "unknown item")
+    return lessons.lesson_impact(cl, item_id)
+
+
+@app.delete("/api/lessons/{item_id}")
+def delete_lesson(item_id: str):
+    from . import lessons
+    lessons.remove(item_id)
+    return {"ok": True}
 
 
 @app.get("/api/lab/results")
