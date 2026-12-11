@@ -25,7 +25,7 @@ def create(name: str, checklist: dict) -> dict:
     vid = uuid.uuid4().hex[:10]
     st = {"id": vid, "name": name or "Site visit", "created": store.now(), "updated": store.now(), "version": 0,
           "stage": "idle", "progress": [], "checklist": checklist, "sources": [], "photos": {}, "photo_order": [],
-          "items": {}, "candidates": {"photo": {}, "text": {}}, "flags": [], "followups": {}, "run_id": None}
+          "items": {}, "candidates": {"photo": {}, "text": {}}, "flags": [], "followups": [], "run_id": None, "ran": False}
     store.x("INSERT INTO visits (id, name, created, updated, version, state) VALUES (?,?,?,?,?,?)",
             (vid, st["name"], st["created"], st["updated"], 0, json.dumps(st, ensure_ascii=False)))
     return st

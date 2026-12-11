@@ -1,0 +1,42 @@
+{
+ "fields": {
+  "F18": {
+   "status": "conflict"
+  },
+  "F15": {
+   "status": "missing"
+  },
+  "F01": null,
+  "F13": null,
+  "F16": null
+ },
+ "photos": {
+  "lzqddu": [
+   "S07"
+  ],
+  "fyapcn": [
+   "-",
+   "S01",
+   "S02",
+   "S03",
+   "S11"
+  ]
+ },
+ "photo_issues": {
+  "fyapcn": [
+   "blur",
+   "glare",
+   "finger"
+  ]
+ },
+ "flags": [
+  [
+   "retake"
+  ]
+ ],
+ "no_flags": [
+  [
+   "asbestos"
+  ]
+ ]
+}

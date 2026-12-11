@@ -30,9 +30,13 @@ class BudgetExceeded(RuntimeError):
 def _check_budget() -> None:
     u = store.usage_today()
     if u["input_tokens"] + u["output_tokens"] >= config.DAILY_TOKEN_CAP:
-        raise BudgetExceeded("Daily token cap reached (DAILY_TOKEN_CAP).")
+        raise BudgetExceeded("Today's token limit is used up. Raise DAILY_TOKEN_CAP in .env and restart the app, or wait until tomorrow.")
     if (u.get("usd") or 0) >= config.DAILY_USD_CAP:
-        raise BudgetExceeded(f"Today's spend reached ${config.DAILY_USD_CAP:.2f} (DAILY_USD_CAP).")
+        raise BudgetExceeded(f"Today's spend reached ${config.DAILY_USD_CAP:.2f}. Raise DAILY_USD_CAP in .env and restart the app, "
+                             "or wait until tomorrow.")
+
+
+check_budget = _check_budget  # callers ask before a run, so the user gets this message and not a failure deep inside
 
 
 def chat(system: str, messages: list, tools: list | None = None, max_tokens: int = 2048, model: str | None = None):

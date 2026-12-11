@@ -4,6 +4,7 @@ It plants the traps the real data contains: a changed answer, a photo that contr
 that was never answered, a quote that is not in the transcript, a played-back video, a photo that fits no slot.
 """
 import io
+import time
 import json
 import os
 import sys
@@ -19,12 +20,13 @@ os.environ.update({"DB_PATH": str(tmp / "t.db"), "DATA_DIR": str(tmp / "data"), 
 from PIL import Image  # noqa: E402
 
 from app import checklist as cl  # noqa: E402
-from app import config, llm, pipeline, store, visits  # noqa: E402
+from app import config, llm, photos, pipeline, store, visits  # noqa: E402
 
 config.DRY_RUN = False
 store.init()
 NL = chr(10)
 calls = {"photo": 0, "roles": 0, "conversation": 0, "photo_ask": 0, "verify": 0, "referee": 0, "flags": 0}
+CONTRA = []  # what the "photos against what was said" step answers
 ASK = [  # which fields each usable photo answers itself (the cat photo is unusable: its answer must be ignored)
     [{"field": "F16", "value": ["Yes"], "confidence": 0.8, "why": "screw fuses on a wooden board"},
      {"field": "F03", "value": ["As soon as possible"], "confidence": 0.9, "why": "?"},   # a photo cannot know this: the audit drops it
@@ -58,7 +60,20 @@ def fake(system, user, images=None, model=None, max_tokens=0, meta=None, effort=
     if system.startswith("You look at one photo taken"):
         calls["photo"] += 1
         n = calls["photo"] - 1
-        return {**PHOTOS[n], "answers": {0: ASK[0], 1: ASK[1], 2: [{"field": "F16", "value": ["No"], "confidence": 0.9}], 3: ASK[2]}[n]}
+        return {**PHOTOS[min(n, 3)], "answers": {0: ASK[0], 1: ASK[1], 2: [{"field": "F16", "value": ["No"], "confidence": 0.9}], 3: ASK[2]}.get(n, [])}
+    if system.startswith("An installer's consultant visited a home"):
+        asked = json.loads(user.split("Write the message as JSON.")[0])
+        return {"message": f'Hello! Please send {len(asked["photos"])} photos and answer {len(asked["questions"])} questions.', "left_out": ["Meter cabinet replacement: only we can judge"]}
+    if system.startswith("You compare what was SAID"):
+        calls["contra"] = calls.get("contra", 0) + 1
+        return {"contradictions": CONTRA}
+    if system.startswith("Some site-visit checklists include a check of the photos"):
+        calls["quality"] = calls.get("quality", 0) + 1
+        return {"fields": [{"field": a, "options": [{"option": "No distracting reflections", "requires": "reflection"},
+                                                    {"option": "Correct brightness (adjust the brightness settings)", "requires": "brightness"},
+                                                    {"option": "No fingers, shadows or other objects in the picture", "requires": "obstruction"},
+                                                    {"option": "Important areas photographed from different angles", "requires": "angles"}]}
+                           for a in ("F46", "F55")] + [{"field": "F18", "options": [{"option": "Nope", "requires": "sharpness"}]}]}
     if system.startswith("You get a conversation"):
         calls["roles"] += 1
         return {"speakers": {"Speaker 1": {"role": "consultant"}, "Speaker 2": {"role": "homeowner"}, "Speaker 3": {"role": "media"}}}
@@ -106,7 +121,7 @@ A = {a: f["id"] for a, f in comp["by_alias"].items()}
 S = {a: s["id"] for a, (f, s) in comp["slots"].items()}
 vid = visits.create("Test visit", checklist)["id"]
 pids = [visits.add_photo(vid, jpeg(Image.effect_noise((640, 480), 90)), "a.jpg")["id"],
-        visits.add_photo(vid, jpeg(Image.new("RGB", (640, 480), (6, 6, 6))), "b.jpg")["id"],
+        visits.add_photo(vid, jpeg(Image.effect_noise((640, 480), 90).point(lambda v: v // 6)), "b.jpg")["id"],  # dark, not blurred
         visits.add_photo(vid, jpeg(Image.effect_noise((640, 480), 60)), "c.jpg")["id"]]
 try:
     visits.add_photo(vid, b"not an image")
@@ -152,11 +167,14 @@ assert kinds == [("high", "risk"), ("medium", "conflict"), ("low", "quality")], 
 assert A["F31"] in [g["field"] for g in st["gaps"]] and A["F22"] in [g["field"] for g in st["gaps"]]
 assert not any(f["type"] == "Signature" and f["id"] in st["items"] for f in comp["fields"])
 assert st["sources"][0]["roles"]["Speaker 3"]["role"] == "media"
+assert it("F46")["status"] == "missing" and "No photos in this part" in it("F46")["note"]   # nothing there to check yet
+assert st["ran"] is True
 print("pipeline OK:", st["counts"])
 
 # --- the user refines: a correction sticks, a placed photo stays, only new material goes to the model ---------
 pipeline.set_item(vid, A["F18"], [comp["by_alias"]["F18"]["options"][0]["id"], "Instantaneous water heater"])
 pipeline.pin_photo(vid, pids[2], [S["S08"], "nonsense"])
+pipeline.pin_photo(vid, pids[1], [S["S07"], S["S13"]])                                    # the dark photo also documents the meter
 visits.add_source(vid, "voice_note", "On the roof", [{"speaker": "Consultant", "text": "The tile is a Frankfurt pan tile."}])
 visits.add_photo(vid, jpeg(Image.effect_noise((640, 480), 30)), "d.jpg")
 before = dict(calls)
@@ -168,6 +186,10 @@ assert it("F18")["before"]["status"] == "conflict" and "conflict" not in st["cou
 assert it("F22")["value"][S["S08"]] == [pids[2]] and it("F22")["evidence"][-1]["note"] == "Placed by the user"
 assert it("F13")["display"] == "Frankfurt pan tile" and {e["type"] for e in it("F13")["evidence"]} == {"photo", "voice_note"}
 assert it("F14")["status"] == "filled"                                                  # the new tile photo found its slot
+q = it("F46")                                                                            # the checklist's own photo quality check
+assert q["status"] == "needs_human" and q["display"] == "No distracting reflections, No fingers, shadows or other objects in the picture", q
+assert "P02 (too dark)" in q["note"] and "only one photo per subject" in q["note"] and q["evidence"][0]["photo"] == pids[1]
+assert it("F55")["status"] == "missing" and it("F18")["source"] == "human" and calls["quality"] == 1   # mapped once per checklist
 assert calls["photo"] - before["photo"] == 1 and calls["roles"] == before["roles"]      # only the new photo was read
 assert calls["conversation"] - before["conversation"] == 1                              # only the voice note was read, in one call
 try:
@@ -182,10 +204,29 @@ assert it("F13")["source"] == "human" and "beaver tail" in it("F13")["evidence"]
 assert pipeline.hear(vid, "The garden gate is locked on Sundays.")["kept_as_note"]       # anything else is kept as a note
 assert visits.load(vid)["sources"][-1]["kind"] == "voice_note" and not visits.load(vid)["sources"][-1]["read"]
 assert [x["read"] for x in visits.load(vid)["sources"]][-2:] == [True, False]            # the correction is on record, not re-read
+CONTRA += [{"field": "F04", "photo": "P01", "shows": "an offer letter on the cabinet door", "value": ["No"]},
+           {"field": "F18", "photo": "P01", "shows": "a tank", "value": ["Hot water storage tank"]},     # set by a person: left alone
+           {"field": "F04", "photo": "P02", "shows": "again"}, {"field": "F77", "photo": "P01"}, {"field": "F03", "photo": "P99"}]
+with visits.edit(vid) as s:
+    s.pop("contra", None)
+pipeline.run(vid, "again")
+st = visits.load(vid)
+assert it("F04")["status"] == "conflict" and "Photo P01 shows an offer letter" in it("F04")["note"], it("F04")
+assert [(a["display"], a["from"]) for a in it("F04")["alternatives"]] == [("Yes", "the conversation"), ("No", "photo P01")]
+assert it("F04")["evidence"][-1] == {"type": "photo", "photo": pids[0], "note": "an offer letter on the cabinet door"}
+assert it("F18")["source"] == "human" and it("F03")["status"] == "filled"
+n = calls["contra"]
+pipeline.run(vid, "again")                                                              # same inputs: not asked again
+assert calls["contra"] == n and visits.load(vid)["items"][A["F04"]]["status"] == "conflict"
+flat = {"metrics": photos.prepare(jpeg(Image.new("RGB", (640, 480), (150, 150, 150))))["metrics"]}
+assert flat["metrics"]["measured_issues"] == ["blurry"]
+assert pipeline._clean_photo({"usable": True}, comp, flat)["usable"] is False            # measured blur wins over the model
 pipeline.set_item(vid, A["F20"], None, na=True)                                        # not applicable: allowed instead of an answer
 pipeline.sort_photos(vid)
 assert visits.load(vid)["items"][A["F20"]]["display"] == "Not applicable"
 assert visits.load(vid)["story"]["new"] >= 4 and visits.load(vid)["story"]["steps"]     # the big run is kept for the page
+pipeline.pin_photo(vid, pids[1], [S["S07"]])                                           # moved away again: the quality item follows
+assert visits.load(vid)["items"][A["F46"]]["status"] == "missing" and calls["quality"] == 1
 print("refine OK:", st["counts"])
 
 # --- any checklist: show / hide conditions from checklist.types.ts ------------------------------------------
@@ -231,5 +272,21 @@ with TestClient(app) as c:
     assert [v for v in c.get("/api/visits").json() if v["name"] == "Renamed"][0]["photos"] == 1
     assert c.post(f"/api/visits/{new}/say?mode=note", json={"text": "Gate code is 42."}).json()["reply"] == "Note added."
     assert isinstance(c.get("/api/eval").json(), list)
-    assert len(c.get(f"/api/visits/{vid}/trace").json()) == 4 and c.get("/api/visits/nope").status_code == 404
+    ask = c.get(f"/api/visits/{vid}/ask").json()                                            # the draft for the homeowner
+    assert ask["message"].startswith("Hello! Please send") and ask["left_out"] and ask["photos"] and ask["questions"], ask
+    assert "Nameplate of the current heating system" not in [p["photo"] for p in ask["photos"]]   # that slot has a photo now
+    assert all(q["question"] != "Tile type" for q in ask["questions"])                      # answered: not asked again
+    assert c.post(f"/api/visits/{new}/check").status_code == 200                           # capture: read and sort the photos only
+    for _ in range(50):
+        got = c.get(f"/api/visits/{new}").json()
+        if got["stage"] == "idle" and got["photos"][got["photo_order"][0]]["analysis"]:
+            break
+        time.sleep(0.1)
+    assert got["stage"] == "idle" and not got["ran"] and got["photos"][got["photo_order"][0]]["analysis"]["subject"], got["stage"]
+    assert all(comp["by_id"][k]["type"] == "Image" for k in got["items"]) and not got.get("counts")  # no answers yet
+    assert c.post(f"/api/visits/{new}/followups", json={"text": "Please send a photo", "channel": "email"}).status_code == 200
+    assert c.get(f"/api/visits/{new}").json()["followups"][0]["channel"] == "email"
+    lists = c.get("/api/checklists").json()
+    assert any(x["photo_slots"] == 18 and x["questions"] == 39 for x in lists), lists
+    assert len(c.get(f"/api/visits/{vid}/trace").json()) == 6 and c.get("/api/visits/nope").status_code == 404
 print("visit API OK")

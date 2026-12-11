@@ -1,0 +1,11 @@
+{
+ "name": "Weber · the photo contradicts the homeowner, and one photo is unusable",
+ "about": "The brief's own example. The homeowner writes that there is no hot water tank, only a small heater under the sink (tests/visits/conflict/message.txt), but the boiler-room photo shows a storage tank: this must come out as a conflict with both sides, not as a silent choice. The second photo is blurred, with a finger and sun glare in the frame: it must be reported as a bad photo and must not be used as evidence.",
+ "photos": [
+  "lzqddu",
+  "fyapcn"
+ ],
+ "messages": [
+  "message.txt"
+ ]
+}

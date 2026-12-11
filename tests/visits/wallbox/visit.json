@@ -1,0 +1,12 @@
+{
+ "name": "Wallbox · a different checklist",
+ "about": "A checklist we wrote ourselves from the same building blocks (checklists/wallbox.example.json), to show the pipeline is not tied to the example: other questions, other photo slots, a block that only appears if there is a PV system and a field that only appears if there is a battery. Input: one voice note and two of the provided photos.",
+ "checklist": "wallbox.example",
+ "photos": [
+  "jjtt1y",
+  "dojgfx"
+ ],
+ "notes": [
+  "The customer wants an eleven kilowatt wallbox with load management for his Volkswagen ID.4. There is already a PV system on the roof, the inverter is a Fronius Symo 8.2 from 2019, and he wants to charge with solar surplus. No battery. It is about twelve metres of cable from the meter cabinet to the carport."
+ ]
+}

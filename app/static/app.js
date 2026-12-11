@@ -74,15 +74,15 @@ async function load(force) {
     if (!got.unchanged) { const was = V && V.stage; V = got; fresh = fresh || (was === "running" && V.stage === "done"); changed(); }
     else if (stale && !typing()) render();
   } catch (e) { if (/no such visit/i.test(e.message)) return go("#/"); }
-  poll = setTimeout(load, V && V.stage === "running" ? 500 : 2500);
+  poll = setTimeout(load, V && (V.stage === "running" || V.stage === "checking") ? 500 : 2500);
 }
 function changed() {
-  document.body.classList.toggle("running", V.stage === "running");
+  document.body.classList.toggle("running", V.stage === "running" || V.stage === "checking");
   if (scene() === "fill" && $(".fill")) { steps(); return paintFill(); }  // update in place: the animation keeps running
   if (typing()) { stale = true; return; }                                // never pull the page from under someone writing
   render();
 }
-const filled = () => !!V && Object.keys(V.items).length > 0;
+const filled = () => !!V && !!V.ran;  // the whole checklist has been filled at least once
 function scene() {
   if (!R.vid) return R.scene;
   if (!V) return "loading";
@@ -173,40 +173,89 @@ SCENES.home = () => {
 };
 
 /* ---------- 01 capture ---------- */
+const SERIOUS = /blur|dark|glare|reflect|expos/i, clean = s => String(s || "").replace(/<\/?mark>|\*\*/g, "").trim();
+function shots() {  // every photo the checklist asks for, and what we have for it so far
+  const out = [], an = id => V.photos[id].analysis || {};
+  for (const f of V.fields) {
+    if (f.type !== "Image" || hid(f)) continue;
+    const it = item(f);
+    for (const s of f.slots) {
+      const ids = (it.value || {})[s.id] || [];
+      const weak = ids.filter(id => an(id).usable === false || (an(id).issues || []).some(i => SERIOUS.test(i)));
+      const odd = ids.filter(id => (V.pins || {})[id] && an(id).subject && !(an(id).slots || []).some(x => x.slot === s.id));
+      const state = it.na ? "na" : !ids.length ? (s.required ? "need" : "optional") : weak.length === ids.length ? "retake" : odd.length ? "check" : "ok";
+      const why = state === "retake" ? `${V.photos[weak[0]].alias}: ${(an(weak[0]).issues || []).find(i => SERIOUS.test(i)) || "hard to use"}. Take it again.`
+        : state === "check" ? `Is this the right photo? It looks like: ${an(odd[0]).subject}.` : state === "na" ? "Marked not applicable." : "";
+      out.push({f, s, ids, state, why, hint: clean(f.description) || clean(s.description)});
+    }
+  }
+  return out;
+}
+let covered = null, lit = {}, onlyLeft = true;  // the photo list shows what is still to take, or everything
 SCENES.capture = () => {
-  const talk = V.sources.filter(s => s.kind === "transcript"), notes = V.sources.filter(s => s.kind !== "transcript"), n = V.photo_order.length;
+  const talk = V.sources.filter(s => s.kind === "transcript"), notes = V.sources.filter(s => s.kind === "voice_note"), mails = V.sources.filter(s => s.kind === "message");
+  const n = V.photo_order.length, list = shots(), must = list.filter(x => x.s.required && x.state !== "na"), have = must.filter(x => x.ids.length).length;
+  const placed = new Set(list.flatMap(x => x.ids)), reading = V.photo_order.filter(id => !V.photos[id].analysis && !placed.has(id));
+  const loose = V.photo_order.filter(id => V.photos[id].analysis && !placed.has(id));
   const news = V.photo_order.some(id => !V.photos[id].analysis) || V.sources.some(s => !s.read), busy = V.stage === "running";
-  const thumbs = V.photo_order.map(id => `<button class="pt" data-photo="${id}"><img loading="lazy" src="${purl(id)}" alt=""></button>`).join("")
-    + Array.from({length: uploading}, () => `<div class="pt up"></div>`).join("");
+  const mini = id => `<button class="mi" data-photo="${id}"><img loading="lazy" src="${purl(id)}" alt=""></button>`;
+  const todo = list.filter(x => ["need", "retake", "check"].includes(x.state)), showing = onlyLeft && todo.length ? todo : list;
+  let rows = "", grp = null;
+  for (const x of showing) {
+    if (x.f.group !== grp) { grp = x.f.group; const mine = list.filter(y => y.f.group === grp);
+      rows += `${rows ? "</div>" : ""}<div class="plg"><p class="plh"><span>${esc(short(x.f.segment))}</span><span class="mono">${mine.filter(y => y.ids.length).length}/${mine.length}</span></p>`; }
+    rows += `<div class="plr ${x.state}" id="s-${x.s.id}"><i class="m"></i><div class="plt"><b>${esc(x.s.title)}</b>
+        <small>${esc(x.why || (x.state === "optional" ? "Optional. " : "") + x.hint)}</small>${x.ids.length ? `<span class="minis">${x.ids.slice(0, 4).map(mini).join("")}${x.ids.length > 4 ? `<span class="more">+${x.ids.length - 4}</span>` : ""}</span>` : ""}</div>
+      <button class="cam" data-act="photos" data-slot="${x.s.id}" aria-label="Add a photo: ${esc(x.s.title)}">${I.cam}</button></div>`;
+  }
+  rows += rows ? "</div>" : `<p class="hintline">This checklist asks for no photos.</p>`;
+  const tray = (title, ids, extra) => ids.length || extra ? `<div class="tray"><p class="plh"><span>${title}</span><span class="mono">${ids.length + (extra || 0)}</span></p>
+      <div class="pgrid">${ids.map(id => `<button class="pt ${V.photos[id].analysis ? "" : "up"}" data-photo="${id}"><img loading="lazy" src="${purl(id)}" alt=""></button>`).join("")}${Array.from({length: extra || 0}, () => `<div class="pt up"></div>`).join("")}</div></div>` : "";
   const talkHtml = talk.map(s => {
     const last = s.segments[s.segments.length - 1], who = new Set(s.segments.map(x => x.speaker)).size;
     return `<p class="nm">${esc(s.name)}</p><p class="mt">${s.segments.length} lines · ${Math.round((last.t || 0) / 60)} min · ${plural(who, "voice")}</p>
-      <div class="peek">${s.segments.slice(0, 7).map(x => `<b>${esc(x.speaker)}</b> ${esc(x.text)}`).join("<br>")}</div>`;
+      <div class="peek">${s.segments.slice(0, 5).map(x => `<b>${esc(x.speaker)}</b> ${esc(x.text)}`).join("<br>")}</div>`;
   }).join("<br>");
   const cta = busy ? `<a class="btn volt big" href="#/v/${V.id}/fill">Watch it fill ${I.arrow}</a>`
     : filled() && !news ? `<a class="btn ink big" href="#/v/${V.id}/review">Back to the checklist ${I.arrow}</a>`
     : `<button class="btn volt big" data-act="fill" ${n || V.sources.length ? "" : "disabled"}>${filled() ? "Update the checklist" : "Fill the checklist"} ${I.arrow}</button>`;
+  const left = must.length - have;
   return `<section class="scene capture">
-    <div class="head"><p class="eyebrow">(01) capture</p>
+    <div class="head"><p class="eyebrow">(01) capture · ${esc(V.checklist_name || "checklist")}</p>
       <h2 class="title" contenteditable="plaintext-only" spellcheck="false" data-name>${esc(V.name)}</h2>
-      <p class="lede">Add what you saw and heard. Order and quality do not matter.</p>
-      <div class="act">${cta}<span class="mono">${plural(n, "photo")} · ${plural(talk.length, "conversation")} · ${plural(notes.length, "note")}</span></div></div>
+      ${V.error && V.stage !== "running" ? `<p class="lede warn">${esc(V.error)}</p>` : ""}
+      <p class="lede">${must.length ? (left ? `${plural(left, "photo")} still to take. Tick them off as you walk through the house.` : "Every photo the checklist needs is here.") : "Add what you saw and heard."}</p>
+      <div class="act">${cta}<span class="mono">${must.length ? `${have} of ${must.length} needed photos · ` : ""}${plural(talk.length, "conversation")} · ${plural(notes.length + mails.length, "note")}</span></div></div>
     <div class="lanes">
-      <article class="lane" data-drop>
-        <div class="lane-h"><h3>Photos</h3><span class="mono">${n ? pad(n) : "none yet"}</span></div>
-        <div class="pgrid">${thumbs}<button class="add" data-act="photos"><span>${I.cam}Add photos</span></button></div>
+      <article class="lane photos" data-drop>
+        <div class="lane-h"><h3>Photos to take</h3>${todo.length ? `<span class="seg"><button class="${onlyLeft ? "on" : ""}" data-act="left" data-v="1">To take ${todo.length}</button><button class="${onlyLeft ? "" : "on"}" data-act="left" data-v="">All ${list.length}</button></span>` : ""}
+          <span class="mono">${must.length ? `${have}/${must.length}` : pad(n)}</span></div>
+        ${must.length ? `<div class="bar"><i style="width:${100 * have / must.length}%"></i></div>` : ""}
+        <button class="add wide slim" data-act="photos">${I.cam}<span>Add photos in any order. The copilot sorts them.</span></button>
+        ${tray(V.stage === "checking" || uploading ? "Being read" : "Waiting to be read", reading, uploading)}${tray("Not placed. Tap one to say where it belongs.", loose)}
+        <div class="pl">${rows}</div>
       </article>
-      <article class="lane talk" data-drop>
-        <div class="lane-h"><h3>Conversation</h3><span class="mono">${talk.length ? "added" : "optional"}</span></div>
-        ${talkHtml || `<button class="add wide" data-act="talk"><span>${I.doc}Add the meeting transcript<br>(.json from Reonic)</span></button>`}
-      </article>
-      <article class="lane">
-        <div class="lane-h"><h3>Notes</h3><span class="mono">${notes.length ? pad(notes.length) : "optional"}</span></div>
-        ${notes.map(s => `<p class="nt">${esc(s.segments.map(x => x.text).join(" "))}</p>`).join("")}
-        <p class="hintline">Hold the orb and say what you noticed. <button class="link" data-act="type">Or type it.</button></p>
-      </article>
+      <div class="side2">
+        <article class="lane talk" data-drop>
+          <div class="lane-h"><h3>Conversation</h3><span class="mono">${talk.length ? "added" : "optional"}</span></div>
+          ${talkHtml || `<button class="add wide" data-act="talk"><span>${I.doc}Add the meeting transcript<br>(.json from Reonic)</span></button>`}
+        </article>
+        <article class="lane">
+          <div class="lane-h"><h3>Notes and messages</h3><span class="mono">${notes.length + mails.length ? pad(notes.length + mails.length) : "optional"}</span></div>
+          ${notes.map(s => `<p class="nt">${esc(s.segments.map(x => x.text).join(" "))}</p>`).join("")}
+          ${mails.map(s => `<p class="nt mail"><span class="mono">from the homeowner</span>${esc(s.segments.map(x => x.text).join(" ").slice(0, 220))}${s.segments.map(x => x.text).join(" ").length > 220 ? "…" : ""}</p>`).join("")}
+          <p class="hintline">Hold the orb and say what you noticed. <button class="link" data-act="type">Or type it.</button></p>
+          <button class="add wide" data-act="mail"><span>${I.mail}Paste an email or message from the homeowner</span></button>
+        </article>
+      </div>
     </div>
   </section>`;
+};
+AFTER.capture = () => {  // a slot that just got its first photo lights up
+  const now = new Set(shots().filter(x => x.ids.length).map(x => x.s.id));
+  if (covered && covered.vid === V.id) for (const id of now) if (!covered.set.has(id)) lit[id] = Date.now() + 1500;
+  for (const id in lit) { const el = lit[id] > Date.now() && document.getElementById("s-" + id); if (el) el.classList.add("flash"); else delete lit[id]; }
+  covered = {vid: V.id, set: now};
 };
 
 /* ---------- 02 fill ---------- */
@@ -214,6 +263,7 @@ SCENES.fill = () => {
   const n = V.photo_order.length, cols = n <= 4 ? 2 : n <= 9 ? 3 : n <= 12 ? 4 : n <= 20 ? 5 : 6;
   return `<section class="scene fill">
     <div class="left"><p class="eyebrow">(02) fill</p><h2 id="fh"></h2>
+      <div id="ferr" class="ferr" hidden></div>
       <ol class="stl">${STEPS.map(([k, l]) => `<li class="st" data-k="${k}"><i></i><span>${l}</span><span class="d"></span></li>`).join("")}</ol>
       <div class="result">
         <div class="nums"><div><b data-n="filled">0</b><span>answered, each with proof</span></div><div class="hot"><b data-n="you">0</b><span>for you to decide</span></div><div><b data-n="open">0</b><span>not mentioned</span></div></div>
@@ -295,7 +345,9 @@ function paintFill() {
     fresh = false;
     $("#fcta").innerHTML = `<a class="btn volt big" href="#/v/${V.id}/review">${q ? `Decide ${plural(q, "thing")}` : "Walk through the checklist"} ${I.arrow}</a>
       <button class="link" data-act="replay">Replay</button>`;
-  } else if (V.stage === "error" && !replay) $("#fcta").innerHTML = "";
+  }
+  $("#ferr").hidden = !(V.stage === "error" && !replay);
+  if (V.stage === "error" && !replay) $("#ferr").innerHTML = `<p>${esc(V.error || "Something went wrong.")}</p><button class="btn volt" data-act="fill">Try again ${I.arrow}</button>`;
   if (!m.done) delete root.dataset.done;
 }
 function count(el, to, animate) {
@@ -487,9 +539,20 @@ function showPhoto(pid) {
 }
 function homeownerMessage() {
   const op = stillOpen().filter(f => item(f).status === "missing"), ph = op.filter(f => f.type === "Image"), qs = op.filter(f => f.type !== "Image");
-  return [`Hello,`, ``, `thank you for your time during our visit. To finish the planning we still need a few things from you:`, ``,
-    ...ph.flatMap(f => f.slots.filter(s => s.required && !((item(f).value || {})[s.id] || []).length).map(s => `- A photo: ${s.title}`)),
-    ...qs.map(f => `- ${f.title}`), ``, `A reply to this message is enough. Thank you!`].join("\n");
+  const photos = ph.flatMap(f => f.slots.filter(s => s.required && !((item(f).value || {})[s.id] || []).length).map(s => `- ${s.title}${clean(f.description) ? ` (${clean(f.description).replace(/\.$/, "")})` : ""}`));
+  const asks = qs.map(f => `- ${f.title}${f.options ? ` (${f.options.map(o => o.text).join(" / ")})` : ""}`);
+  return [`Hello,`, ``, `thank you for your time during our visit. To finish the planning we still need a few things from you.`,
+    ...(photos.length ? [``, `Could you send us a photo of:`, ...photos] : []), ...(asks.length ? [``, `And could you tell us:`, ...asks] : []),
+    ``, `A reply to this message is enough. Thank you!`].join("\n");
+}
+function askLog() {
+  const a = V.followups || [], last = a[a.length - 1];
+  $("#msgLog").textContent = last ? `asked ${ago(last.at)} · ${last.channel === "copied" ? "copied" : last.channel === "email" ? "by email" : "shared"}${a.length > 1 ? ` · ${a.length} times` : ""}` : "";
+}
+function openTyped(mode) {
+  const t = $("#typed"); t.dataset.mode = mode; $("#typedText").value = "";
+  $("#typedLabel").textContent = mode === "mail" ? "(paste an email or message from the homeowner)" : mode === "note" ? "(type a note)" : "(type a correction or a note)";
+  $("#typedText").rows = mode === "mail" ? 9 : 4; t.showModal();
 }
 function exportJson() {
   const items = {};
@@ -521,8 +584,9 @@ async function upload(files, slot) {
     catch (e) { say(`${f.name} could not be added`, e.message, true); }
     uploading--; await load(true); } };
   await Promise.all([worker(), worker(), worker()]);
-  if (scene() !== "capture") { await api(`/api/visits/${V.id}/run`, {method: "POST"}); say(`Reading ${plural(imgs.length, "new photo")}`); await load(true); }
-  else render();
+  await api(`/api/visits/${V.id}/${scene() === "capture" ? "check" : "run"}`, {method: "POST"});
+  if (scene() !== "capture") say(`Reading ${plural(imgs.length, "new photo")}`);
+  await load(true); render();
 }
 async function addTalk(file) {
   let d; try { d = JSON.parse(await file.text()); } catch (e) { return say("That file is not valid JSON", file.name, true); }
@@ -536,8 +600,8 @@ async function heard(r) {
   say(r.reply || "Got it", r.text);
   if (at && scene() === "review" && R.a !== "needs") { flashId = first.field; go(at, true); } else render();  // in the queue: stay, the next decision comes up
 }
-async function newVisit(checklist) {
-  try { const made = await api("/api/visits", {json: {name: "New visit", checklist: checklist || null}}); go(`#/v/${made.id}/capture`); }
+async function newVisit(checklist, named) {
+  try { const made = await api("/api/visits", {json: {name: "New visit", checklist: checklist || null, checklist_name: named || null}}); go(`#/v/${made.id}/capture`); }
   catch (e) { say("The visit could not be created", e.message, true); }
 }
 
@@ -549,12 +613,21 @@ document.addEventListener("click", async e => {
   const t = e.target.closest("[data-act]"); if (!t) return;
   const d = t.dataset, f = d.f && V.fields.find(x => x.id === d.f), it = f && item(f);
   switch (d.act) {
-    case "new": return newVisit();
-    case "new-with": return $("#pickChecklist").click();
+    case "new": $("#pick").close(); return newVisit(null, d.ck);
+    case "new-with": { const list = await api("/api/checklists");
+      $("#pickList").innerHTML = list.map(c => `<button class="ck" data-act="new" data-ck="${c.id}"><b>${esc(c.name)}</b>
+        <span>${plural(c.questions, "question")} · ${plural(c.photo_slots, "photo")}${c.name === c.blocks.join(" + ") ? "" : " · " + esc(c.blocks.join(", "))}</span></button>`).join("");
+      return $("#pick").showModal(); }
+    case "upload-checklist": $("#pick").close(); return $("#pickChecklist").click();
+    case "close-pick": return $("#pick").close();
+    case "mail": return openTyped("mail");
+    case "left": onlyLeft = !!d.v; return render();
     case "del": e.preventDefault(); if (confirm("Delete this visit and its photos?")) { await api(`/api/visits/${d.id}`, {method: "DELETE"}); route(); } return;
-    case "photos": $("#pickPhotos").dataset.slot = d.slot || ""; return $("#pickPhotos").click();
+    case "photos": { const pick = $("#pickPhotos"); pick.dataset.slot = d.slot || "";
+      if (d.slot && scene() === "capture" && !wide()) pick.setAttribute("capture", "environment"); else pick.removeAttribute("capture");  // on the phone: straight to the camera
+      return pick.click(); }
     case "talk": return $("#pickTalk").click();
-    case "type": $("#typedLabel").textContent = scene() === "capture" ? "(type a note)" : "(type a correction or a note)"; $("#typedText").value = ""; return $("#typed").showModal();
+    case "type": return openTyped(scene() === "capture" ? "note" : "say");
     case "fill": await api(`/api/visits/${V.id}/run`, {method: "POST"}); fresh = false; await load(true); return go(`#/v/${V.id}/fill`);
     case "replay": return startReplay("");
     case "set": if (f.type === "Radio") return setItem(f.id, it.value === d.v && it.source === "human" ? {value: null} : {value: d.v});
@@ -567,8 +640,24 @@ document.addEventListener("click", async e => {
     case "skip": skipped.add(f.id); return render();
     case "close-panel": return go(`#/v/${V.id}/review/s/${R.b}`, true);
     case "flag": { const x = V.flags[+d.i]; if (x.fields[0] && whereIs(x.fields[0])) return go(whereIs(x.fields[0])); if (x.photos[0]) return showPhoto(x.photos[0]); return; }
-    case "ask": $("#msgText").value = homeownerMessage(); return $("#msg").showModal();
-    case "copy-msg": await navigator.clipboard.writeText($("#msgText").value).catch(() => {}); return say("Copied");
+    case "ask": { const plain = homeownerMessage(), box = $("#msgText");
+      box.value = plain; $("#replyText").value = ""; $("#msgShare").hidden = !navigator.share; askLog(); $("#msg").showModal();
+      $("#msgNote").textContent = "putting it in the homeowner's words…";
+      try { const r = await api(`/api/visits/${V.id}/ask`);  // a better-worded draft, unless the user already started editing
+        if (r.message && box.value === plain) box.value = r.message;
+        $("#msgNote").textContent = r.left_out && r.left_out.length ? `not asked, only you can tell: ${r.left_out.join(" · ")}` : ""; }
+      catch (x) { $("#msgNote").textContent = ""; }
+      return; }
+    case "send-msg": { const text = $("#msgText").value;
+      try { if (d.ch === "copied") await navigator.clipboard.writeText(text);
+            else if (d.ch === "shared") await navigator.share({text});
+            else window.open("mailto:?subject=" + encodeURIComponent("A few open points after our visit") + "&body=" + encodeURIComponent(text)); }
+      catch (x) { return say("That did not work", x.message, true); }
+      await api(`/api/visits/${V.id}/followups`, {json: {text, channel: d.ch}}); await load(true); askLog();
+      return say(d.ch === "copied" ? "Copied. Paste it into your mail or messenger." : "Handed to your " + (d.ch === "email" ? "mail app" : "phone") + ". Nothing is sent until you send it there."); }
+    case "add-reply": { const text = $("#replyText").value.trim(); if (!text) return say("Paste their answer first");
+      await api(`/api/visits/${V.id}/sources?run=true`, {json: {kind: "message", name: "Reply from the homeowner", text}});
+      $("#msg").close(); fresh = false; await load(true); return go(`#/v/${V.id}/fill`); }
     case "export": return exportJson();
     case "trace": return showTrace();
     case "close-photo": return $("#lightbox").close();
@@ -581,6 +670,11 @@ $("#pickTalk").onchange = e => { if (e.target.files[0]) addTalk(e.target.files[0
 $("#pickChecklist").onchange = async e => { const file = e.target.files[0]; e.target.value = ""; if (!file) return;
   try { const d = JSON.parse(await file.text()); if (!Array.isArray(d.blocks)) throw new Error("no blocks"); newVisit(d); } catch (x) { say("That is not a checklist file", file.name, true); } };
 $("#typed").onclose = async e => { const text = $("#typedText").value.trim(); if (e.target.returnValue !== "go" || !text) return;
+  if (e.target.dataset.mode === "mail") {
+    try { await api(`/api/visits/${V.id}/sources?run=${filled()}`, {json: {kind: "message", name: "Message from the homeowner", text}}); say("Message added", filled() ? "Reading it now" : "It is read when the checklist is filled"); }
+    catch (x) { say("That did not work", x.message, true); }
+    await load(true); return render();
+  }
   try { heard(await api(`/api/visits/${V.id}/say${scene() === "capture" ? "?mode=note" : ""}`, {json: {text}})); } catch (x) { say("That did not work", x.message, true); } };
 document.addEventListener("focusout", async e => { const el = e.target;
   if (el.matches && el.matches("[data-name]") && V && el.textContent.trim() && el.textContent.trim() !== V.name) { await api(`/api/visits/${V.id}`, {method: "PATCH", json: {name: el.textContent.trim()}}); load(true); } });

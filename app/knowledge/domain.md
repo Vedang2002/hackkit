@@ -41,6 +41,10 @@ not facts about any particular home: a flag needs evidence from this visit.
 - **House (service) connection box:** a small, usually grey, closed and sealed box where the thick supply cable
   enters the building, often low on a basement wall, sometimes with the main fuse rating printed on it. It is not
   a meter cabinet. If it is open, the main fuses are visible.
+- **Hot water storage tank:** an upright insulated cylinder, 100 to 300 litres, standing on the floor or hanging
+  under the boiler, white, grey or beige, with pipes at the top and often a thermostat on the side. If one stands
+  next to the boiler, the home has a hot water storage tank: say so. Do not confuse it with the expansion vessel,
+  a small red or grey drum or ball on the pipework.
 - **Heating:** oil boiler (floor-standing, burner at the front, oil tanks nearby), gas boiler (wall-hung or
   floor-standing, yellow gas pipe), combi boiler (compact wall unit, no tank), hot water tank (cylinder),
   instantaneous water heater (small box at a basin or shower), nameplate (a sticker or plate with maker, model,

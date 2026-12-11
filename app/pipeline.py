@@ -2,7 +2,8 @@
 
   compile checklist → read each photo (what it shows, where it belongs, which fields it answers) → sort photos
   into slots → who is who → read each text source per checklist segment (quotes checked by code)
-  → audit every answer against its evidence → cross-check sources → validate → flags
+  → audit every answer against its evidence → cross-check sources → photos against what was said
+  → the checklist's own photo-quality item → validate → flags
 
 Every step is idempotent and skips work already done, so "add a photo" or "add a voice note" is just another
 run(): only the new photo or the new source goes to a model. Human answers are never overwritten.
@@ -25,14 +26,18 @@ HERE = Path(__file__).parent
 MIN_SLOT_CONF, MIN_ANSWER_CONF, SURE_PHOTO, DUP_BITS, SHORT_SOURCE = 0.5, 0.6, 0.75, 6, 2500
 ROLES = ("consultant", "homeowner", "household", "third_party", "media")
 _running: dict[str, threading.Lock] = defaultdict(threading.Lock)
-_queued: set[str] = set()
+_want: dict[str, str] = {}  # visit -> "photos" | "full": the one run that is waiting for it
 
 
-def request(vid: str, trigger: str = "manual") -> None:
-    """Run in the background. If a run is already waiting for this visit, it will pick up whatever is new."""
-    if vid in _queued:
+def request(vid: str, trigger: str = "manual", photos_only: bool = False) -> None:
+    """Run in the background. If a run is already waiting for this visit, it will pick up whatever is new.
+    photos_only: just read and sort the new photos, so the capture page can tick off its photo list."""
+    kind = "photos" if photos_only else "full"
+    if vid in _want:
+        if kind == "full":
+            _want[vid] = "full"
         return
-    _queued.add(vid)
+    _want[vid] = kind
     threading.Thread(target=run, args=(vid, trigger), daemon=True).start()
 
 
@@ -99,7 +104,8 @@ def _clean_photo(data: dict, comp: dict, photo: dict) -> dict:
             "risks": [{"level": r.get("level") if r.get("level") in ("high", "medium", "low") else "medium",
                        "text": str(r.get("text") or "")[:240]}
                       for r in data.get("risks") or [] if isinstance(r, dict) and r.get("text")][:4],
-            "issues": issues, "usable": bool(data.get("usable", True))}
+            "issues": issues,  # a photo that measures as blurred is not documentation, whatever the model makes of it
+            "usable": bool(data.get("usable", True)) and "blurry" not in photo["metrics"]["measured_issues"]}
 
 
 def read_photos(vid: str, run_id: int) -> int:
@@ -469,6 +475,66 @@ def cross_check(vid: str, run_id: int) -> str:
     return f"{len(disputes)} disagreement(s)"
 
 
+# ------------------------------------------------------------------ step 8b · does a photo show something else than was said?
+SAID = {"transcript": "the conversation", "voice_note": "a voice note", "message": "a message from the homeowner"}
+
+
+def contradictions(vid: str, run_id: int) -> int:
+    """Answers that rest only on what someone said are held against what the photos show. A contradiction is
+    never settled here: the field becomes a conflict with both sides, for a person to decide."""
+    st = visits.load(vid)
+    comp = cl.compile_checklist(st["checklist"])
+    everyone = [st["photos"][i] for i in st["photo_order"]]
+    pics = [{"photo": p["alias"], "subject": a["subject"], "observations": a["observations"], "readable": a["readable"]}
+            for p in everyone for a in [p["analysis"] or {}] if a.get("usable") and (a.get("observations") or a.get("readable"))]
+    said = {}
+    for f in (f for g in cl.groups(comp) for f in g):
+        it = st["items"].get(f["id"]) or {}
+        ev = [e for e in it.get("evidence", []) if not e.get("superseded")]
+        if it.get("source") != "human" and it.get("value") is not None and it.get("status") != "conflict" and ev and all(
+                e["type"] in SAID for e in ev):
+            said[f["alias"]] = (f, it, ev)
+    if not pics or not said:
+        return 0
+    cases = "\n".join(f'{cl.describe(f)}\n    answer: {json.dumps(it["display"], ensure_ascii=False)}, based on: '
+                      + " / ".join(json.dumps(e.get("quote", ""), ensure_ascii=False) for e in ev)[:400] for f, it, ev in said.values())
+    key, cached, meta = _key([cases, pics]), st.get("contra") or {}, {}
+    if cached.get("key") == key:
+        found = cached["found"]
+    else:
+        try:
+            found = llm.json_call(_prompt("contradictions"), "Answers from what was said:\n" + cases + "\n\nPhotos:\n" + "\n".join(
+                json.dumps(p, ensure_ascii=False) for p in pics) + "\n\nReply as JSON.", model=config.MODEL_JUDGE, max_tokens=700, meta=meta,
+                effort=config.EFFORT["judge"]).get("contradictions") or []
+        except Exception as e:  # not checked this time; checked again on the next run
+            store.log_step(run_id, "contradictions", "photos against what was said", {"error": f"{type(e).__name__}: {e}"})
+            return 0
+        found = [x for x in found if isinstance(x, dict)]
+        with visits.edit(vid) as s2:
+            s2["contra"] = {"key": key, "found": found}
+    by_alias, hits = {p["alias"]: p["id"] for p in everyone}, {}
+    for x in found:
+        alias, pid = str(x.get("field", "")).strip().upper(), by_alias.get(str(x.get("photo", "")).strip().upper())
+        if alias not in said or not pid or alias in hits:
+            continue
+        f, it, ev = said[alias]
+        shows, value = str(x.get("shows") or "something else").strip()[:160], cl.clean_value(f, x.get("value"))
+        options = [{"value": it["value"], "display": it["display"], "from": SAID[ev[0]["type"]], "confidence": it["confidence"], "photos": []}]
+        if value is not None and not cl.same(f, value, it["value"]):
+            options.append({"value": value, "display": cl.display(f, value), "from": f'photo {x["photo"].upper()}', "confidence": 0.7, "photos": [pid]})
+        hits[alias] = {**it, "status": "conflict", "alternatives": options,
+                       "note": f'Photo {str(x["photo"]).upper()} shows {shows}. That does not fit what was said.',
+                       "evidence": it["evidence"] + [{"type": "photo", "photo": pid, "note": shows}]}
+    with visits.edit(vid) as s2:
+        for alias, item in hits.items():
+            fid = said[alias][0]["id"]
+            if (s2["items"].get(fid) or {}).get("source") != "human":
+                s2["items"][fid] = item
+    store.log_step(run_id, "contradictions", "photos against what was said",
+                   {"checked": len(said), "found": [said[a][0]["title"] for a in hits], **meta})
+    return len(hits)
+
+
 # ------------------------------------------------------------------ step 9 · flags for the planner
 def assess(vid: str, run_id: int) -> str:
     st = visits.load(vid)
@@ -503,6 +569,79 @@ def assess(vid: str, run_id: int) -> str:
 
 
 LEVELS = {"high": 0, "medium": 1, "low": 2}
+# Words a photo's quality issues are written in, per kind of problem. Generic image vocabulary, not tied to a checklist.
+QUALITY = {"reflection": ("glare", "reflect"), "brightness": ("dark", "bright", "exposed"), "sharpness": ("blur", "focus", "sharp"),
+           "obstruction": ("finger", "object", "shadow", "hand", "foot", "strap", "obstruct"), "framing": ("cut off", "too far", "cropped")}
+
+
+def photo_quality(vid: str, run_id: int | None) -> str:
+    """The checklist's own photo-quality check. A model only says which fields are such a check and what each
+    option requires (once per checklist); whether the photos pass is decided here from each photo's issues."""
+    st = visits.load(vid)
+    comp = cl.compile_checklist(st["checklist"])
+    boxes = [f for f in comp["fields"] if f["type"] == "Checkbox"]
+    everyone = [st["photos"][i] for i in st["photo_order"]]
+    if not boxes or not everyone:
+        return "nothing to check"
+    key, cached, meta = _key([cl.describe(f) for f in boxes]), st.get("quality_map") or {}, {}
+    if cached.get("key") == key:
+        mapping = cached["map"]
+    elif run_id is None:  # outside a run (a photo was moved): only with the mapping we already have
+        return "not checked"
+    else:
+        try:
+            got = llm.json_call(_prompt("quality"), "\n".join(cl.describe(f) for f in boxes) + "\n\nReply as JSON.",
+                                model=config.MODEL_FAST, max_tokens=500, meta=meta, effort=config.EFFORT["fast"]).get("fields") or []
+        except Exception as e:  # the quality item stays open; everything else is unaffected
+            store.log_step(run_id, "quality", "photo quality check", {"error": f"{type(e).__name__}: {e}"})
+            return "not checked"
+        mapping = {}
+        for x in got if isinstance(got, list) else []:
+            f = comp["by_alias"].get(str(x.get("field", "")).strip().upper()) if isinstance(x, dict) else None
+            if f and f["type"] == "Checkbox":
+                opts = {cl._option(f, o.get("option")): o.get("requires") for o in x.get("options") or [] if isinstance(o, dict)}
+                mapping[f["id"]] = {k: (v if v in QUALITY or v == "angles" else "other") for k, v in opts.items() if k}
+    done = {}
+    for f in boxes:
+        needs = mapping.get(f["id"])
+        if not needs or (st["items"].get(f["id"]) or {}).get("source") == "human":
+            continue
+        slots = [s["id"] for g in comp["fields"] if g["type"] == "Image" and g["group"] == f["group"] for s in g["slots"]] or [
+            s["id"] for g in comp["fields"] if g["type"] == "Image" and g["block"] == f["block"] for s in g["slots"]]
+        placed = {sid: pids for it in st["items"].values() if isinstance(it.get("value"), dict)
+                  for sid, pids in it["value"].items() if sid in slots}
+        scope = [st["photos"][i] for i in dict.fromkeys(i for pids in placed.values() for i in pids)]
+        if not scope:  # no photos in this part of the checklist: nothing to confirm, so it stays open
+            done[f["id"]] = _item(f, None, "missing", 0.0, [],
+                                  "No photos in this part of the checklist yet, so their quality cannot be checked.")
+            continue
+        ticked, problems = [], []
+        for o in f["options"]:
+            req = needs.get(o["id"], "other")
+            if req == "angles":
+                ok = any(len([i for i in pids if not st["photos"][i]["duplicate_of"]]) > 1 for pids in placed.values())
+                bad = [] if ok else ["only one photo per subject"]
+            elif req in QUALITY:
+                bad = [f'{p["alias"]} ({i})' for p in scope for i in (p["analysis"] or {}).get("issues", [])
+                       if any(w in i.lower() for w in QUALITY[req])]
+            else:
+                bad = ["cannot be checked automatically"]
+            if bad:
+                problems.append(f'{o["text"]}: {", ".join(dict.fromkeys(bad))}')
+            else:
+                ticked.append(o["id"])
+        ev = [{"type": "photo", "photo": p["id"],
+               "note": ", ".join((p["analysis"] or {}).get("issues", [])) or "no quality problem found"} for p in scope]
+        note = ("Not ticked: " + "; ".join(problems) + ". Retake those photos or tick it yourself.") if problems else ""
+        done[f["id"]] = _item(f, ticked or None, "needs_human" if problems else "filled", 0.85, ev, note)
+    with visits.edit(vid) as s2:
+        s2["quality_map"] = {"key": key, "map": mapping}
+        for fid, item in done.items():
+            if (s2["items"].get(fid) or {}).get("source") != "human":
+                s2["items"][fid] = item
+    if run_id is not None:
+        store.log_step(run_id, "quality", "photo quality check", {"fields": len(done), **meta})
+    return f"{len(done)} checked"
 
 
 def finalise(vid: str) -> None:
@@ -536,12 +675,36 @@ def finalise(vid: str) -> None:
 
 
 # ------------------------------------------------------------------ run everything that is new
+def check_photos(vid: str, trigger: str) -> None:
+    """While capturing: read the new photos and sort them into their slots. No answers, no flags."""
+    run_id = store.new_run(f'Check the photos of "{visits.load(vid)["name"]}"', trigger, role="pipeline")
+    with visits.edit(vid) as s:
+        s.update(stage="checking", error=None)
+        s.setdefault("runs", []).append(run_id)
+    try:
+        if not config.DRY_RUN:
+            llm.check_budget()
+            store.log_step(run_id, "photos", "Reading the photos", {"new": read_photos(vid, run_id)})
+        sort_photos(vid)
+        store.end_run(run_id, "done", "photos sorted")
+    except Exception as e:
+        store.log_step(run_id, "error", type(e).__name__, str(e))
+        store.end_run(run_id, "error", str(e))
+        with visits.edit(vid) as s:
+            s["error"] = str(e) if isinstance(e, llm.BudgetExceeded) else f"{type(e).__name__}: {e}"
+    finally:
+        with visits.edit(vid) as s:
+            s["stage"] = "idle"
+
+
 def run(vid: str, trigger: str = "manual") -> None:
     with _running[vid]:  # one run per visit at a time; later requests wait and then find only what is new
-        _queued.discard(vid)
+        kind = _want.pop(vid, "full")
         st = visits.load(vid)
         if not st["photo_order"] and not st["sources"]:  # nothing to read: an empty visit stays untouched
             return
+        if kind == "photos" and not st.get("ran", bool(st.get("counts"))):  # once filled, a new photo updates all of it
+            return check_photos(vid, trigger)
         run_id, t0, fresh = store.new_run(f'Fill the checklist for "{st["name"]}"', trigger, role="pipeline"), time.time(), [0]
         with visits.edit(vid) as s:
             s.update(stage="running", run_id=run_id, progress=[], error=None)
@@ -549,6 +712,7 @@ def run(vid: str, trigger: str = "manual") -> None:
         try:
             if config.DRY_RUN:
                 raise RuntimeError("No API key: put OPENAI_API_KEY in .env and restart.")
+            llm.check_budget()
 
             def photo_branch():
                 with _step(vid, run_id, "photos", "Reading the photos") as info:
@@ -573,19 +737,23 @@ def run(vid: str, trigger: str = "manual") -> None:
                 info["detail"] = verify(vid, run_id)
             with _step(vid, run_id, "cross", "Cross-checking photos and conversation") as info:
                 info["detail"] = cross_check(vid, run_id)
+                clash = contradictions(vid, run_id)
+                if clash:
+                    info["detail"] += f" · {clash} photo against what was said"
+            photo_quality(vid, run_id)
             finalise(vid)
             with _step(vid, run_id, "flags", "Checking for risks") as info:
                 info["detail"] = assess(vid, run_id)
             finalise(vid)
             with visits.edit(vid) as s:
-                s["stage"] = "done"
+                s["stage"], s["ran"] = "done", True
                 summary = json.dumps(s.get("counts", {}))
                 if fresh[0] and fresh[0] >= (s.get("story") or {}).get("new", 0):  # the run that read the most: shown in the page
                     s["story"] = {"new": fresh[0], "seconds": round(time.time() - t0, 1), "steps": [dict(p) for p in s["progress"]]}
             store.end_run(run_id, "done", summary)
         except Exception as e:
             with visits.edit(vid) as s:
-                s.update(stage="error", error=f"{type(e).__name__}: {e}")
+                s.update(stage="error", error=str(e) if isinstance(e, llm.BudgetExceeded) else f"{type(e).__name__}: {e}")
             store.log_step(run_id, "error", type(e).__name__, str(e))
             store.end_run(run_id, "error", str(e))
 
@@ -628,8 +796,41 @@ def pin_photo(vid: str, photo_id: str, slot_ids: list | None) -> None:
             st.setdefault("pins", {}).pop(photo_id, None)
         else:
             st.setdefault("pins", {})[photo_id] = [s for s in slot_ids if s in known]
+        ran = st.get("ran", True)
     sort_photos(vid)
-    finalise(vid)
+    if ran:  # while capturing there are no answers yet to recount
+        photo_quality(vid, None)  # the checklist's photo-quality item follows the photos
+        finalise(vid)
+
+
+# ------------------------------------------------------------------ ask the homeowner for what is missing
+def open_points(vid: str) -> dict:
+    """What is still missing and a homeowner could supply: photos for empty required slots, and unanswered questions."""
+    st = visits.load(vid)
+    comp = cl.compile_checklist(st["checklist"])
+    hidden, shots, asks = cl.hidden_fields(comp, st["items"]), [], []
+    for f in comp["fields"]:
+        it = st["items"].get(f["id"]) or {}
+        if not f["fillable"] or f["id"] in hidden or it.get("na") or it.get("status") not in (None, "missing"):
+            continue
+        if f["type"] == "Image":
+            shots += [{"photo": s["title"], "hint": " ".join(f'{f["description"]} {s["description"]}'.split())[:200]}
+                      for s in f["slots"] if s["required"] and not (it.get("value") or {}).get(s["id"])]
+        elif f["required"] or it.get("evidence"):  # required, or asked on site and put off
+            asks.append({"question": f["title"], "hint": " ".join(f["description"].split())[:200],
+                         "choices": [o["text"] for o in f.get("options", [])], "why open": it.get("note", "")[:200]})
+    return {"photos": shots, "questions": asks}
+
+
+def ask_draft(vid: str) -> dict:
+    """The message to the homeowner, in a homeowner's words. Only a draft: a person reads it and sends it."""
+    points = open_points(vid)
+    if not points["photos"] and not points["questions"]:
+        return {"message": "", "left_out": [], **points}
+    meta = {}
+    data = llm.json_call(_prompt("ask"), json.dumps(points, ensure_ascii=False, indent=1) + "\n\nWrite the message as JSON.",
+                         model=config.MODEL_FAST, max_tokens=900, meta=meta, effort=config.EFFORT["fast"])
+    return {"message": str(data.get("message") or "").strip(), "left_out": _strs(data.get("left_out"), 20), **points, **meta}
 
 
 # ------------------------------------------------------------------ voice: a correction or a note

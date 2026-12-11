@@ -33,10 +33,22 @@
   <div class="dlg-row"><button class="btn ghost" value="cancel">Cancel</button><button class="btn ink" value="go">Send</button></div>
 </form></dialog>
 <dialog id="msg"><form method="dialog" class="dlg">
-  <p class="eyebrow">(draft for the homeowner · read it before you send it)</p>
-  <textarea id="msgText" rows="12"></textarea>
-  <div class="dlg-row"><button class="btn ghost" value="cancel">Close</button><button class="btn ink" type="button" data-act="copy-msg">Copy</button></div>
+  <p class="eyebrow">(ask the homeowner · read it, change it, then send it yourself)</p>
+  <textarea id="msgText" rows="10"></textarea>
+  <p class="mono" id="msgNote"></p>
+  <div class="dlg-row"><span class="mono grow" id="msgLog"></span>
+    <button class="btn ghost sm" type="button" data-act="send-msg" data-ch="copied">Copy</button>
+    <button class="btn ghost sm" type="button" data-act="send-msg" data-ch="email">Open in email</button>
+    <button class="btn ink sm" type="button" data-act="send-msg" data-ch="shared" id="msgShare">Share</button></div>
+  <p class="eyebrow" style="margin-top:20px">(their reply · paste it and the checklist updates)</p>
+  <textarea id="replyText" rows="4" placeholder="Paste what the homeowner answered"></textarea>
+  <div class="dlg-row"><button class="btn ghost" value="cancel">Close</button><button class="btn volt" type="button" data-act="add-reply">Add the reply</button></div>
 </form></dialog>
+<dialog id="pick"><div class="dlg">
+  <p class="eyebrow">(which checklist is this visit for?)</p>
+  <div id="pickList"></div>
+  <div class="dlg-row"><button class="btn ghost" data-act="close-pick">Cancel</button><button class="btn ghost" data-act="upload-checklist">Upload a checklist file</button></div>
+</div></dialog>
 <input type="file" id="pickPhotos" accept="image/*" multiple hidden>
 <input type="file" id="pickTalk" accept=".json,application/json" hidden>
 <input type="file" id="pickChecklist" accept=".json,application/json" hidden>

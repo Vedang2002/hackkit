@@ -1,0 +1,64 @@
+{
+ "fields": {
+  "F01": {
+   "is": "As much as possible",
+   "from": "voice_note"
+  },
+  "F12": {
+   "contains": [
+    "35"
+   ]
+  },
+  "F03": {
+   "is": "In 4-6 months",
+   "from": "message"
+  },
+  "F04": {
+   "is": "No",
+   "from": "message"
+  },
+  "F06": {
+   "is": "No",
+   "from": "message"
+  },
+  "F07": {
+   "is": "Owner and primary residence",
+   "from": "message"
+  },
+  "F31": {
+   "contains": [
+    "1971"
+   ],
+   "from": "message"
+  },
+  "F36": {
+   "contains": [
+    "1LOG0065078912"
+   ],
+   "from": "message"
+  },
+  "F37": {
+   "contains": [
+    "hallway"
+   ]
+  },
+  "F50": {
+   "contains": [
+    "1LOG0065078912"
+   ]
+  },
+  "F22": {
+   "status": "missing"
+  },
+  "F13": null,
+  "F17": null,
+  "F33": null
+ },
+ "photos": {},
+ "flags": [],
+ "no_flags": [
+  [
+   "asbestos"
+  ]
+ ]
+}

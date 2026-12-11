@@ -147,12 +147,21 @@ def summary():
     }
 
 
-app.mount("/static", StaticFiles(directory=STATIC), name="static")
+class FreshStatic(StaticFiles):
+    """Static files that the browser re-checks on every load, so an edit to the page shows up on reload."""
+
+    async def get_response(self, path, scope):
+        r = await super().get_response(path, scope)
+        r.headers["Cache-Control"] = "no-cache"
+        return r
+
+
+app.mount("/static", FreshStatic(directory=STATIC), name="static")
 
 
 @app.get("/")
 def index():
-    return FileResponse(STATIC / "index.html")
+    return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
 
 
 # ------------------------------------------------------------------ site visits
@@ -205,7 +214,19 @@ def _start(vid: str, trigger: str) -> None:
 
 @app.get("/api/checklists")
 def checklists():
-    return sorted(p.stem for p in CHECKLISTS.glob("*.json"))
+    """The checklists a visit can be started with. Any checklist built from Reonic's blocks works."""
+    out = []
+    for p in sorted(CHECKLISTS.glob("*.json")):
+        try:
+            raw = json.loads(p.read_text(encoding="utf-8"))
+            c = cl.compile_checklist(raw)
+        except Exception:
+            continue
+        out.append({"id": p.stem, "name": c["name"] or " + ".join(dict.fromkeys(f["block"] for f in c["fields"]))[:60],
+                    "type": c["type"], "blocks": list(dict.fromkeys(f["block"] for f in c["fields"])),
+                    "questions": sum(1 for f in c["fields"] if f["fillable"] and f["type"] != "Image"),
+                    "photo_slots": len(c["slots"])})
+    return out
 
 
 @app.get("/api/visits")
@@ -255,7 +276,13 @@ def visit_get(vid: str, since: int = -1):
         return {"unchanged": True, "version": since}
     st = _visit(vid)
     out = visits.public(st)
-    out["fields"] = cl.compile_checklist(out.pop("checklist"))["fields"]
+    comp = cl.compile_checklist(out.pop("checklist"))
+    out["fields"] = comp["fields"]
+    out["hidden"] = sorted(cl.hidden_fields(comp, st["items"]))  # by the checklist's own show / hide conditions
+    out["checklist_name"] = comp["name"] or " + ".join(dict.fromkeys(f["block"] for f in comp["fields"]))[:60]
+    out["ran"] = bool(st.get("ran", st.get("counts")))  # the whole checklist has been filled at least once
+    if not isinstance(out.get("followups"), list):
+        out["followups"] = []
     return out
 
 
@@ -315,6 +342,42 @@ def visit_add_source(vid: str, body: SourceIn, run: bool = False):
 def visit_run(vid: str):
     _visit(vid)
     _start(vid, "manual")
+    return {"ok": True}
+
+
+@app.post("/api/visits/{vid}/check")
+def visit_check(vid: str):
+    """While capturing: read the new photos and sort them into their slots, so the photo list can tick them off."""
+    _visit(vid)
+    pipeline.request(vid, "photos added", photos_only=True)
+    return {"ok": True}
+
+
+@app.get("/api/visits/{vid}/ask")
+def visit_ask(vid: str):
+    """A draft message asking the homeowner for the missing photos and answers. 503 if no model is available:
+    the page then keeps its own plain list."""
+    _visit(vid)
+    try:
+        return pipeline.ask_draft(vid)
+    except Exception as e:
+        raise HTTPException(503, str(e))
+
+
+class AskIn(BaseModel):
+    text: str
+    channel: str = "copied"  # copied | email | shared
+
+
+@app.post("/api/visits/{vid}/followups")
+def visit_asked(vid: str, body: AskIn):
+    """Keeps a record that the homeowner was asked for what is missing. Nothing is sent from here: the user sends
+    the draft from their own mail or messenger."""
+    _visit(vid)
+    with visits.edit(vid) as st:
+        asked = st["followups"] if isinstance(st.get("followups"), list) else []
+        asked.append({"at": store.now(), "channel": body.channel, "text": body.text[:4000]})
+        st["followups"] = asked
     return {"ok": True}
 
 

@@ -1,0 +1,11 @@
+{
+ "name": "Krueger · an email fills what the visit left open",
+ "about": "More sources than the visit itself: one short voice note from the consultant and an email the homeowner sent afterwards (written by us, tests/visits/followup/email.txt). The email answers fields nobody covered on site: date of birth, timing, listed building, ownership, competing offers, meter number and location. It also promises a photo that is still missing.",
+ "photos": [],
+ "notes": [
+  "Roof pitch is about 35 degrees. The customer wants as much PV on the roof as possible."
+ ],
+ "messages": [
+  "email.txt"
+ ]
+}

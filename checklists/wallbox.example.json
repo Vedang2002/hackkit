@@ -1,0 +1,292 @@
+{
+ "name": "Wallbox: first visit",
+ "type": "electricalRequest",
+ "blocks": [
+  {
+   "name": "Wallbox",
+   "textColor": "#11120F",
+   "backgroundColor": "#F2F0E9",
+   "segments": [
+    {
+     "name": "Wallbox: Customer wishes",
+     "textColor": "#11120F",
+     "backgroundColor": "#F2F0E9",
+     "items": [
+      {
+       "id": "wb-t1",
+       "type": "Title",
+       "title": "What the customer wants"
+      },
+      {
+       "id": "wb-power",
+       "type": "Radio",
+       "title": "Charging power",
+       "description": "",
+       "required": true,
+       "isDropdown": false,
+       "parts": [
+        {
+         "id": "wb-power-11-kw",
+         "text": "11 kW"
+        },
+        {
+         "id": "wb-power-22-kw",
+         "text": "22 kW"
+        },
+        {
+         "id": "wb-power-not-decided",
+         "text": "Not decided"
+        }
+       ]
+      },
+      {
+       "id": "wb-extras",
+       "type": "Checkbox",
+       "title": "What should be included?",
+       "description": "",
+       "parts": [
+        {
+         "id": "wb-extras-load",
+         "text": "Load management",
+         "required": false
+        },
+        {
+         "id": "wb-extras-rfid",
+         "text": "RFID access control",
+         "required": false
+        },
+        {
+         "id": "wb-extras-billing",
+         "text": "Billing for a company car",
+         "required": false
+        }
+       ]
+      },
+      {
+       "id": "wb-pv",
+       "type": "Radio",
+       "title": "Is there already a PV system?",
+       "description": "",
+       "required": true,
+       "isDropdown": false,
+       "parts": [
+        {
+         "id": "wb-pv-yes",
+         "text": "Yes"
+        },
+        {
+         "id": "wb-pv-no",
+         "text": "No"
+        }
+       ]
+      },
+      {
+       "id": "wb-car",
+       "type": "Freetext",
+       "title": "Which car will be charged?",
+       "description": "",
+       "required": false,
+       "rows": 1,
+       "isSingleLine": true
+      }
+     ]
+    },
+    {
+     "name": "Wallbox: Installation site",
+     "textColor": "#11120F",
+     "backgroundColor": "#F2F0E9",
+     "items": [
+      {
+       "id": "wb-d1",
+       "type": "Description",
+       "title": "Photograph the parking spot",
+       "description": "The wall for the wallbox and the floor in front of it must both be visible."
+      },
+      {
+       "id": "wb-site",
+       "type": "Image",
+       "title": "Photos of the installation site",
+       "description": "Where the wallbox will hang and how the cable gets there",
+       "parts": [
+        {
+         "id": "wb-site-1",
+         "title": "Parking spot with the wall for the wallbox",
+         "description": "Garage, carport or house wall",
+         "required": true,
+         "maxAttachments": 5,
+         "allowedAttachmentType": "Image"
+        },
+        {
+         "id": "wb-site-2",
+         "title": "Cable route from the meter cabinet",
+         "description": "Walls, ceilings or ground the cable passes",
+         "required": false,
+         "maxAttachments": 5,
+         "allowedAttachmentType": "Image"
+        }
+       ]
+      },
+      {
+       "id": "wb-distance",
+       "type": "Freetext",
+       "title": "Cable length from the meter cabinet to the wallbox",
+       "description": "In metres",
+       "required": true,
+       "rows": 1,
+       "isSingleLine": true
+      },
+      {
+       "id": "wb-cabinet",
+       "type": "Image",
+       "title": "Photo of the meter cabinet",
+       "description": "Take a photo of the open meter cabinet",
+       "parts": [
+        {
+         "id": "wb-cabinet-1",
+         "title": "Open meter cabinet",
+         "description": "",
+         "required": true,
+         "maxAttachments": 3,
+         "allowedAttachmentType": "Image"
+        }
+       ]
+      },
+      {
+       "id": "wb-slot",
+       "type": "Radio",
+       "title": "Is there a free slot for the wallbox fuse in the meter cabinet?",
+       "description": "",
+       "required": true,
+       "isDropdown": false,
+       "parts": [
+        {
+         "id": "wb-slot-yes",
+         "text": "Yes"
+        },
+        {
+         "id": "wb-slot-no",
+         "text": "No"
+        },
+        {
+         "id": "wb-slot-not-sure",
+         "text": "Not sure"
+        }
+       ]
+      },
+      {
+       "id": "wb-sig",
+       "type": "Signature",
+       "title": "Consultant's signature",
+       "description": "I confirm that the information above is correct.",
+       "required": true,
+       "locksSegment": true,
+       "signingPersonType": "User"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "Existing PV system",
+   "textColor": "#11120F",
+   "backgroundColor": "#F2F0E9",
+   "conditionalAction": {
+    "action": "show",
+    "condition": {
+     "type": "partFilled",
+     "filled": true,
+     "itemId": "wb-pv",
+     "partId": "wb-pv-yes"
+    }
+   },
+   "segments": [
+    {
+     "name": "PV: Surplus charging",
+     "textColor": "#11120F",
+     "backgroundColor": "#F2F0E9",
+     "items": [
+      {
+       "id": "wb-inverter",
+       "type": "Freetext",
+       "title": "Inverter make and model",
+       "description": "",
+       "required": true,
+       "rows": 1,
+       "isSingleLine": true
+      },
+      {
+       "id": "wb-surplus",
+       "type": "Radio",
+       "title": "Should the wallbox charge with solar surplus?",
+       "description": "",
+       "required": true,
+       "isDropdown": false,
+       "parts": [
+        {
+         "id": "wb-surplus-yes",
+         "text": "Yes"
+        },
+        {
+         "id": "wb-surplus-no",
+         "text": "No"
+        }
+       ]
+      },
+      {
+       "id": "wb-inverter-photo",
+       "type": "Image",
+       "title": "Photo of the inverter nameplate",
+       "description": "The nameplate must be readable",
+       "parts": [
+        {
+         "id": "wb-inverter-photo-1",
+         "title": "Inverter nameplate",
+         "description": "",
+         "required": true,
+         "maxAttachments": 2,
+         "allowedAttachmentType": "Image"
+        }
+       ]
+      },
+      {
+       "id": "wb-battery",
+       "type": "Radio",
+       "title": "Is there a battery?",
+       "description": "",
+       "required": true,
+       "isDropdown": false,
+       "parts": [
+        {
+         "id": "wb-battery-yes",
+         "text": "Yes"
+        },
+        {
+         "id": "wb-battery-no",
+         "text": "No"
+        }
+       ]
+      },
+      {
+       "id": "wb-battery-size",
+       "type": "Freetext",
+       "title": "Battery capacity in kWh",
+       "description": "",
+       "required": true,
+       "rows": 1,
+       "isSingleLine": true,
+       "conditionalAction": {
+        "action": "show",
+        "condition": {
+         "type": "partFilled",
+         "filled": true,
+         "itemId": "wb-battery",
+         "partId": "wb-battery-yes"
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

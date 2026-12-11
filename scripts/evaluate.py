@@ -31,6 +31,10 @@ def find(name: str) -> Path:
 def judge(want, item: dict) -> str:
     """match | wrong | missed (we expected an answer, got none) | invented (we expected none, got one)."""
     got, shown = item.get("display") or "", (item.get("display") or "").lower()
+    if isinstance(want, dict) and "from" in want:  # the answer must come from that kind of source (message, voice_note, photo…)
+        rest = want["is"] if "is" in want else {k: v for k, v in want.items() if k != "from"}
+        seen = any(e["type"] == want["from"] and not e.get("superseded") for e in item.get("evidence", []))
+        return judge(rest, item) if seen or judge(rest, item) != "match" else "wrong"
     if isinstance(want, dict) and "any_of" in want:
         return "match" if any(judge(w, item) == "match" for w in want["any_of"]) else ("wrong" if got else "missed")
     if want is None:
@@ -64,6 +68,9 @@ def run_one(folder: Path, label: str = "") -> dict:
         visits.add_source(vid, "transcript", t.get("meetingName") or spec["transcript"], t["segments"])
     for note in spec.get("notes", []):
         visits.add_source(vid, "voice_note", "Voice note", [{"speaker": "Consultant", "text": note}])
+    for name in spec.get("messages", []):  # emails or chat messages from the homeowner: one line, one segment
+        lines = (folder / name).read_text(encoding="utf-8").splitlines()
+        visits.add_source(vid, "message", "Email from the homeowner", [{"speaker": "Homeowner", "text": x} for x in lines if x.strip()])
     before, t0 = llm.spent(), time.time()
     pipeline.run(vid, "test")
     st, secs, spend = visits.load(vid), round(time.time() - t0, 1), llm.cost(llm.spent(), before)
@@ -76,6 +83,20 @@ def run_one(folder: Path, label: str = "") -> dict:
         item = st["items"][f["id"]]
         rows.append({"alias": alias, "title": f["title"], "segment": f["segment"], "expected": w, "got": item["display"],
                      "status": item["status"], "result": judge(w, item), "note": item["note"]})
+    bare, signed = [], [f["title"] for f in comp["fields"] if f["type"] == "Signature" and f["id"] in st["items"]]
+    for f in comp["fields"]:  # minimum goal 2: every answer shows where it comes from
+        it = st["items"].get(f["id"]) or {}
+        if f["fillable"] and it.get("value") not in (None, "", [], {}) and not [e for e in it.get("evidence", []) if not e.get("superseded")]:
+            bare.append(f["title"])
+    rows.append({"alias": "all", "title": "Every answer has its evidence, signatures stay empty", "segment": "Evidence", "expected": "0 without",
+                 "got": f"{len(bare)} without, {len(signed)} signed", "status": "", "result": "wrong" if bare or signed else "match",
+                 "note": "; ".join(bare + signed)[:300]})
+    for key, hide in (("shown", False), ("hidden", True)):  # show / hide conditions of the checklist
+        for alias in want.get(key, []):
+            f = comp["by_alias"][alias]
+            ok = (f["id"] in st.get("hidden", [])) == hide
+            rows.append({"alias": alias, "title": f'{"Hidden" if hide else "Shown"} by its condition: {f["title"]}', "segment": f["segment"],
+                         "expected": key, "got": key if ok else ("shown" if hide else "hidden"), "status": "", "result": "match" if ok else "wrong", "note": ""})
     by_key = {key: pid for pid, key in files.items()}
     for key, slots in want.get("photos", {}).items():
         a = st["photos"][by_key[key]]["analysis"] or {}
@@ -83,6 +104,12 @@ def run_one(folder: Path, label: str = "") -> dict:
         ok = (not got and (not slots or "-" in slots)) or bool(set(slots) & set(got))  # "-" = leaving it unplaced is fine too
         rows.append({"alias": st["photos"][by_key[key]]["alias"], "title": f"Photo: {a.get('subject', '?')}", "segment": "Photo slots",
                      "expected": slots, "got": ", ".join(got), "status": "", "result": "match" if ok else "wrong", "note": ""})
+    for key, words in want.get("photo_issues", {}).items():  # the photo quality check: blur, glare, a finger in the frame
+        p = st["photos"][by_key[key]]
+        found = " ".join((p["analysis"] or {}).get("issues", [])).lower()
+        miss = [w for w in words if w not in found]
+        rows.append({"alias": p["alias"], "title": "Bad photo noticed: " + ", ".join(words), "segment": "Photo quality", "expected": words,
+                     "got": found, "status": "", "result": "missed" if miss else "match", "note": ""})
     for words in want.get("flags", []):
         hit = any(all(w.lower() in x["text"].lower() for w in words) for x in st["flags"])
         rows.append({"alias": "flag", "title": "Flag: " + " + ".join(words), "segment": "Flags", "expected": "raised",

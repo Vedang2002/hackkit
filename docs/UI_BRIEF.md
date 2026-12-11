@@ -8,7 +8,7 @@ Build the Site Visit Copilot as **four scenes the user walks through in order**,
 
 | Step | Scene | The one thing it shows | The one action |
 |---|---|---|---|
-| 01 | **Capture** | What went in: photos, the conversation, notes | Fill the checklist |
+| 01 | **Capture** | The photos the checklist asks for, ticked off as they arrive; the conversation, notes and messages beside it | Fill the checklist |
 | 02 | **Fill** | The copilot working: photos being read, steps ticking, then the result | Review what needs you |
 | 03 | **Review** | First a queue of decisions, one at a time. Then the checklist, one section at a time | Decide / Next |
 | 04 | **Hand over** | What the planner must know, what is still open | Download / ask the homeowner |

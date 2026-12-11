@@ -1,0 +1,66 @@
+{
+ "fields": {
+  "F01": "11 kW",
+  "F02": [
+   "Load management"
+  ],
+  "F03": "Yes",
+  "F04": {
+   "contains": [
+    "ID"
+   ]
+  },
+  "F05": {
+   "status": "missing"
+  },
+  "F06": {
+   "contains": [
+    "12"
+   ]
+  },
+  "F07": {
+   "status": "filled"
+  },
+  "F08": {
+   "any_of": [
+    "No",
+    "Not sure",
+    null
+   ]
+  },
+  "F09": {
+   "contains": [
+    "Fronius"
+   ]
+  },
+  "F10": "Yes",
+  "F11": {
+   "status": "missing"
+  },
+  "F12": "No"
+ },
+ "photos": {
+  "jjtt1y": [
+   "S03"
+  ],
+  "dojgfx": [
+   "-",
+   "S03"
+  ]
+ },
+ "shown": [
+  "F09",
+  "F10",
+  "F11",
+  "F12"
+ ],
+ "hidden": [
+  "F13"
+ ],
+ "flags": [],
+ "no_flags": [
+  [
+   "asbestos"
+  ]
+ ]
+}
