@@ -143,7 +143,7 @@ def run(vid: str) -> dict:
     meta = get(vid)
     cl = default_checklist()
     segments = _read(d / "transcript.json", {"segments": []})["segments"]
-    paths = [d / "photos" / p for p in meta["photos"]]
+    paths = sorted((d / "photos" / p for p in meta["photos"]), key=lambda p: p.stat().st_mtime)   # upload order
     locks = _read(d / "locks.json", {})
     run_id = store.new_run(f"Site visit {meta['name']}: fill the checklist", trigger="visit", role="pipeline")
     store.log_step(run_id, "input", "visit", {"photos": len(paths), "segments": len(segments), "locks": len(locks)})
@@ -228,3 +228,14 @@ def correct(vid: str, item_id: str, body: dict) -> dict:
 
 def export(vid: str) -> dict:
     return default_checklist().to_reonic(result(vid)["state"])
+
+
+def say_audio(vid: str) -> Path:
+    """The gate's next instruction as speech (mp3), cached per text."""
+    import hashlib
+    text = result(vid)["gate"]["say"]
+    out = _dir(vid) / "audio" / (hashlib.sha1(text.encode()).hexdigest()[:12] + ".mp3")
+    if not out.exists():
+        out.parent.mkdir(parents=True, exist_ok=True)
+        llm.speak(text, out)
+    return out

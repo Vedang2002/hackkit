@@ -5,6 +5,7 @@ usage), so switching provider never touches agent.py or tools.py.
 """
 import base64
 import json
+import os
 import mimetypes
 from contextlib import contextmanager
 from pathlib import Path
@@ -237,7 +238,7 @@ def json_call(name: str, system: str, user: str | list, schema: dict, model: str
     model = model or config.MODEL
     content = user if isinstance(user, list) else [{"type": "text", "text": user}]
     key = hashlib.sha256(json.dumps([name, model, system, content, schema], sort_keys=True).encode()).hexdigest()
-    if use_cache and (hit := _cache_get(key)) is not None:
+    if use_cache and os.getenv("LLM_CACHE", "1") != "0" and (hit := _cache_get(key)) is not None:
         with span(f"{name} (cached)", input={"cache": key[:12]}) as s:
             s.update(output=hit)
         return hit
@@ -252,7 +253,17 @@ def json_call(name: str, system: str, user: str | list, schema: dict, model: str
                                    "json_schema": {"name": name.replace("-", "_")[:60], "strict": True, "schema": schema}})
     if config.LANGFUSE_ENABLED:
         kwargs["name"] = name
-    resp = _client.chat.completions.create(**kwargs)
+    # a hung request must not stall a visit: short timeout, then retry (seen once: one call hung ~600 s)
+    timeout = float(os.getenv("LLM_TIMEOUT", "120"))
+    for attempt in range(3):
+        try:
+            resp = _client.chat.completions.create(**kwargs, timeout=timeout)
+            break
+        except Exception as e:   # timeouts and transient API errors
+            if attempt == 2 or not any(w in type(e).__name__ for w in ("Timeout", "Connection", "RateLimit", "InternalServer")):
+                raise
+            with span(f"{name} retry {attempt + 1}", input={"error": f"{type(e).__name__}: {str(e)[:200]}"}):
+                pass
     u = resp.usage
     store.add_usage(getattr(u, "prompt_tokens", 0) or 0, getattr(u, "completion_tokens", 0) or 0)
     out = json.loads(resp.choices[0].message.content)
@@ -301,3 +312,11 @@ def current_trace_url() -> str:
     c = get_client()
     tid = c.get_current_trace_id()
     return c.get_trace_url(trace_id=tid) if tid else ""
+
+
+def generate_image(prompt: str, out_path: Path, size: str = "1024x1536", model: str = "gpt-image-2") -> Path:
+    """Text-to-image (test photos and demo posters). Saves a PNG."""
+    r = _client.images.generate(model=model, prompt=prompt, size=size, n=1)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_bytes(base64.b64decode(r.data[0].b64_json))
+    return out_path

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import json
 
-from .. import llm
+from .. import config, llm
 from ..checklist import Checklist
 
 NEEDS_SYSTEM = """You help a solar / heat pump installer finish a site visit checklist. Given the answers so far and
@@ -45,7 +45,8 @@ def photo_needs(cl: Checklist, state: dict) -> dict:
             json.dumps([{"item_id": i.id, "block": i.block_name, "title": i.title,
                          "slots": [o["title"] for o in i.options]} for i in items], ensure_ascii=False))
     with llm.span("S7 which photos are needed", input={"photo_items": len(items)}) as s:
-        out = llm.json_call("photo-needs", NEEDS_SYSTEM, user, needs_schema(items), max_tokens=3000)
+        out = llm.json_call("photo-needs", NEEDS_SYSTEM, user, needs_schema(items), max_tokens=3000,
+                            model=config.MODEL_FAST)
         s.update(output=out)
     return {p["item_id"]: {"needed": p["needed"], "reason": p["reason"]} for p in out["photos"]}
 
@@ -64,6 +65,25 @@ def apply_needs(cl: Checklist, state: dict, needs: dict) -> dict:
 RANK = {"conflict": 0, "hidden": 1, "photo": 2, "retake": 3, "question": 4, "needs_human": 5}
 
 
+def _questions_first(cl: Checklist, todo: list) -> list:
+    """An open question in the same checklist segment as a missing photo is asked first: its answer may make the
+    photo unnecessary (e.g. "Is there a solar thermal system?" before "photograph the solar thermal system")."""
+    def seg(t):
+        i = cl.by_id.get(t.get("item_id"))
+        return (i.block, i.segment) if i else None
+    out, moved = [], set()
+    for t in todo:
+        if t["kind"] == "photo":
+            for q in todo:
+                if q["kind"] in ("question", "needs_human") and id(q) not in moved and seg(q) == seg(t):
+                    out.append(q)
+                    moved.add(id(q))
+        if id(t) not in moved:
+            out.append(t)
+            moved.add(id(t))
+    return out
+
+
 def gate(cl: Checklist, state: dict, flags: list) -> dict:
     todo = []
     seen_items = set()
@@ -79,6 +99,9 @@ def gate(cl: Checklist, state: dict, flags: list) -> dict:
             todo.append({"kind": "hidden", "item_id": item.id, "file": f.get("file"),
                          "ask": f"Make it visible and photograph: {item.title}", "why": f["text"]})
             seen_items.add(item.id)
+        elif f["kind"] == "fix" and not f.get("resolved_by"):
+            todo.append({"kind": "hidden", "item_id": f.get("item_id"), "file": f.get("file"),
+                         "ask": f["action"], "why": f["text"]})
         elif f["kind"] == "retake":
             todo.append({"kind": "retake", "item_id": f["item_id"], "file": f.get("file"),
                          "ask": f"Retake: {f['text'].split(':')[0]}", "why": f["text"]})
@@ -101,9 +124,10 @@ def gate(cl: Checklist, state: dict, flags: list) -> dict:
             todo.append({"kind": "question", "item_id": item.id, "file": None,
                          "ask": f"Ask: {item.title}", "why": "Required and not answered yet."})
     todo.sort(key=lambda t: RANK[t["kind"]])
+    todo = _questions_first(cl, todo)
     for n, t in enumerate(todo, 1):
         t["rank"] = n
-        t["title"] = cl.by_id[t["item_id"]].title if t["item_id"] in cl.by_id else ""
+        t["title"] = cl.by_id[t["item_id"]].title if t.get("item_id") in cl.by_id else ""
     blocking = [t for t in todo if t["kind"] in ("conflict", "hidden", "photo", "question")]
     return {"safe_to_leave": not blocking, "blocking": len(blocking), "todo": todo,
             "say": todo[0]["ask"] if todo else "All done. Safe to leave."}

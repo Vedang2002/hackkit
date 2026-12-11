@@ -271,7 +271,8 @@ def merge_photos(cl: Checklist, state: dict, photos: list) -> tuple[dict, list]:
             for p in chosen:
                 st["evidence"].append({"type": "photo", "file": p["file"], "slot": o["title"], "seen": p.get("seen", "")})
                 bad = sorted(set(p.get("issues", [])) & RETAKE)
-                if bad and not any(f["kind"] == "retake" and f["file"] == p["file"] for f in flags):
+                newer = [q for q in photos[photos.index(p) + 1:] if o["id"] in q.get("slot_ids", [])]
+                if bad and not newer and not any(f["kind"] == "retake" and f["file"] == p["file"] for f in flags):
                     flags.append({"severity": "medium", "kind": "retake", "item_id": item.id, "file": p["file"],
                                   "text": f"{o['title']}: photo has {', '.join(b.replace('_', ' ') for b in bad)}. Retake before leaving."})
             for p in cands:
@@ -362,9 +363,17 @@ def merge_photos(cl: Checklist, state: dict, photos: list) -> tuple[dict, list]:
                           "text": f"{item.title}: conversation says {said}, photo shows {shown}."})
         st["evidence"] += [{"type": "photo", "file": e["file"], "seen": e["quote"]} for e in seen]
 
-    # 3. what an installer would flag
-    for p in photos:
+    # 3. what an installer would flag; things fixable on site become actions, unless a later photo of the
+    #    same slot came back clean (photos are in upload order)
+    for n, p in enumerate(photos):
         for o in p.get("observations", []):
+            if o.get("fix_on_site") and o["severity"] in ("high", "medium"):
+                # only the newest photo of a slot counts: a newer one either fixed it or carries its own action
+                newer = [q for q in photos[n + 1:] if set(q.get("slot_ids", [])) & set(p.get("slot_ids", []))]
+                flags.append({"severity": o["severity"], "kind": "fix", "item_id": None, "file": p["file"],
+                              "text": o["text"], "action": o.get("action") or o["text"],
+                              "resolved_by": newer[-1]["file"] if newer else None})
+                continue
             if o["severity"] in ("high", "medium"):
                 flags.append({"severity": o["severity"], "kind": "observation", "item_id": None, "file": p["file"],
                               "text": o["text"]})

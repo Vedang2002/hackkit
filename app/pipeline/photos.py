@@ -68,13 +68,21 @@ def sort_photo(cl: Checklist, path: Path, model: str | None = None) -> dict:
 FACTS_SYSTEM = """You look at one photo from a home site visit (solar / battery / heat pump) and report only what is
 VISIBLE. The photo was sorted into: {slots}. Below are the checklist items this photo could answer.
 - facts: one per item the photo actually answers. part_ids for Radio/Checkbox options, text for Freetext
-  (exact numbers/labels as printed). visible=true only if you can really see it. If something that matters is
+  (exact numbers/labels as printed). visible=true only if you can really see it. Never answer with an option that
+  means unsure / unknown: use visible=false instead. If something that matters is
   hidden (cover closed, label unreadable, cut off), add a fact with visible=false and say what is hidden in what_i_see.
 - observations: things an experienced installer would flag for the planner even if no item asks for them:
   e.g. old meter cabinet (wooden board, screw-in fuses, no free meter space), corrugated fibre-cement roof sheets
   (possible asbestos), closed cover hiding the main fuse, damage, moisture, tight access, obstacles on the roof
   (chimney, skylight, dormer, dish), existing PV / solar thermal / wallbox. severity: high (cost or safety risk,
   can block installation), medium (affects planning), low (good to know). Empty if nothing.
+  fix_on_site: true only if something the planner NEEDS (a checklist item above, the main fuse and its rating, the
+  meter number or reading, free space in the meter cabinet, the roof material) is hidden or unreadable here AND the
+  consultant can fix it right now (open an unsealed cover, avoid the glare, step back, photograph the label up close).
+  action is that instruction in a few words (e.g. "Remove the cover and photograph the main fuse"). If the cover is
+  sealed by the grid operator, fix_on_site stays false and you say so in text. Not for general measurements or
+  extra photos of other areas. Otherwise false and action "".
+  A cover or door the consultant opened for this photo is not a hazard; don't flag it.
 Never guess beyond the pixels."""
 
 
@@ -90,9 +98,11 @@ def facts_schema(items) -> dict:
                                    "text": {"type": "string"}, "visible": {"type": "boolean"},
                                    "what_i_see": {"type": "string"}}}},
                 "observations": {"type": "array", "items": {
-                    "type": "object", "additionalProperties": False, "required": ["severity", "text"],
+                    "type": "object", "additionalProperties": False,
+                    "required": ["severity", "text", "fix_on_site", "action"],
                     "properties": {"severity": {"type": "string", "enum": ["high", "medium", "low"]},
-                                   "text": {"type": "string"}}}}}}
+                                   "text": {"type": "string"}, "fix_on_site": {"type": "boolean"},
+                                   "action": {"type": "string"}}}}}}
 
 
 def items_for_slots(cl: Checklist, slot_ids: list) -> list:

@@ -4,8 +4,9 @@ Each claim says HOW it is known (measured, corrected, stated, guess, hearsay, su
 The model only reads and labels; picking the answer is done in Python (reconcile.py).
 """
 import json
+import os
 
-from .. import llm
+from .. import config, llm
 from ..checklist import Checklist
 
 KINDS = ["measured", "corrected", "stated", "wish", "guess", "hearsay", "suggestion",
@@ -48,7 +49,7 @@ ROLES_SCHEMA = {
 
 def roles_and_scope(segments: list) -> dict:
     with llm.span("S3 roles + scope", input={"segments": len(segments)}) as s:
-        out = llm.json_call("transcript-roles", ROLES_SYSTEM, render(segments), ROLES_SCHEMA)
+        out = llm.json_call("transcript-roles", ROLES_SYSTEM, render(segments), ROLES_SCHEMA, model=config.MODEL_FAST)
         s.update(output=out)
     return out
 
@@ -171,8 +172,8 @@ def answers_schema(items) -> dict:
     }
 
 
-def answers_for_block(cl: Checklist, block: int, segments: list, roles: dict) -> list:
-    items = [i for i in cl.block_items(block) if i.type in ("Radio", "Checkbox", "Freetext")]
+def answers_for_block(cl: Checklist, block: int, segments: list, roles: dict, items: list | None = None) -> list:
+    items = items if items is not None else [i for i in cl.block_items(block) if i.type in ("Radio", "Checkbox", "Freetext")]
     if not items:
         return []
     system = ANSWER_SYSTEM.replace("{roles}", json.dumps(roles.get("speakers", []))) \
@@ -186,8 +187,25 @@ def answers_for_block(cl: Checklist, block: int, segments: list, roles: dict) ->
     return out["answers"]
 
 
+def chunks(cl: Checklist, size: int) -> list:
+    """(block, items) work units of at most `size` items, split on segment borders where possible: more parallel
+    calls = shorter wall time (output tokens dominate latency); each call still reads the whole transcript."""
+    out = []
+    for b in sorted({i.block for i in cl.items}):
+        items = [i for i in cl.block_items(b) if i.type in ("Radio", "Checkbox", "Freetext")]
+        cur = []
+        for i in items:
+            if cur and len(cur) >= size and i.segment != cur[-1].segment or len(cur) >= size * 2:
+                out.append((b, cur))
+                cur = []
+            cur.append(i)
+        if cur:
+            out.append((b, cur))
+    return out
+
+
 def extract_v3(cl: Checklist, segments: list) -> dict:
     roles = roles_and_scope(segments)
-    blocks = sorted({i.block for i in cl.items})
-    parts = llm.parallel(lambda b: answers_for_block(cl, b, segments, roles), blocks)
+    work = chunks(cl, int(os.getenv("ANSWER_CHUNK", "4")))
+    parts = llm.parallel(lambda w: answers_for_block(cl, w[0], segments, roles, w[1]), work, workers=12)
     return {"roles": roles, "answers": [a for p in parts for a in p]}

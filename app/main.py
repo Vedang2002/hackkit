@@ -239,6 +239,11 @@ def visit_gate(vid: str):
     return _visit(visits.result, vid)["gate"]
 
 
+@app.get("/api/visits/{vid}/gate/say.mp3")
+def visit_gate_audio(vid: str):
+    return FileResponse(_visit(visits.say_audio, vid), media_type="audio/mpeg")
+
+
 @app.get("/api/visits/{vid}/flags")
 def visit_flags(vid: str):
     return _visit(visits.result, vid)["flags"]

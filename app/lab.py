@@ -63,3 +63,30 @@ def score(cl: Checklist, state: dict, key: dict) -> dict:
         "invented": counts["invented"] + counts["overconfident"],
         "rows": rows,
     }
+
+
+def calibration(cl: Checklist, runs: list[tuple[dict, dict]]) -> dict:
+    """Does the stated confidence mean anything? runs = [(state, key), ...].
+    - answered fields: bucket by confidence, accuracy per bucket (a calibrated system is right ~as often as it says)
+    - fields it handed to a human (needs_human / conflict): how often the key agrees that something was off
+    All counting here; nothing from the model."""
+    buckets: dict[str, list] = {}
+    handed, handed_real = 0, 0
+    for state, key in runs:
+        for r in score(cl, state, key)["rows"]:
+            st = state.get(r["item_id"], {})
+            if st.get("status") in ("needs_human", "conflict"):
+                handed += 1
+                exp = key[r["item_id"]]
+                # a hand-off was justified if the key also leaves it open/disputed, or our value would have been wrong
+                handed_real += exp["status"] != "filled" or r["outcome"] != "correct"
+                continue
+            if st.get("status") != "filled":
+                continue
+            c = st.get("confidence") or 0.0
+            b = ">=0.9" if c >= 0.9 else "0.8-0.9" if c >= 0.8 else "0.7-0.8" if c >= 0.7 else "<0.7"
+            buckets.setdefault(b, []).append(r["outcome"] == "correct")
+    order = [">=0.9", "0.8-0.9", "0.7-0.8", "<0.7"]
+    rows = [{"bucket": b, "n": len(buckets[b]), "correct": sum(buckets[b]),
+             "accuracy": round(sum(buckets[b]) / len(buckets[b]), 3)} for b in order if b in buckets]
+    return {"answered": rows, "handed_to_human": handed, "handoff_justified": handed_real}

@@ -63,7 +63,7 @@ with TestClient(app) as c:
     assert c.post(f"/api/visits/{vid}/transcript", json={"segments": []}).json()["segments"] == 0
     assert c.post(f"/api/visits/{vid}/transcript", json={"nope": 1}).status_code == 400
     r = c.post(f"/api/visits/{vid}/run").json()
-    assert r["gate"]["safe_to_leave"] is False and r["gate"]["todo"][0]["kind"] == "photo", r["gate"]
+    assert r["gate"]["safe_to_leave"] is False and [t["kind"] for t in r["gate"]["todo"]] == ["question", "photo"], r["gate"]
     cl_view = c.get(f"/api/visits/{vid}/checklist").json()
     assert cl_view["blocks"][0]["segments"][0]["items"][0]["status"] == "missing"
     fixed = c.patch(f"/api/visits/{vid}/items/q1", json={"parts": ["p1"], "reason": "seen on site"}).json()
