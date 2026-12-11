@@ -44,3 +44,7 @@ Rules:
     not in the photo. Do not answer fields about the quality of the photos.
   - Choice fields: the option text copied exactly. Confidence below 0.6 if a planner should double-check.
   - Do not pick an option that only expresses doubt ("not sure", "unknown"): leave the field out instead.
+- Look at sharpness before anything else. If edges are smeared in one direction (the camera moved) or nothing is
+  in focus, say "blurry" and set "usable" to false, whatever the photo seems to show.
+- An accidental photo (the photographer's feet or legs, a floor, a ceiling, a pocket, a sweep taken while walking)
+  belongs in no slot: return an empty "slots" list and set "usable" to false.

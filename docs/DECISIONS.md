@@ -58,6 +58,9 @@ Format: `HH:MM — DECIDED / NOT DOING / ASSUMPTION — what — why — who`
 Freeze Sat 21:00 · video Sat 21:25 · `/ship-check` Sat 22:05 · submit Sat 23:00.
 
 ## Log
+23:20 — DECIDED — The audit may correct an answer when the cited lines settle it (the distance to the house, not to the fence) instead of only dropping it; an unusable photo stands in a slot only if nothing better is in it; accidental photos go nowhere; an unseen main fuse is a medium flag — found on the first run of our four generated visits (146 of 153) — Devin
+23:20 — ASSUMPTION — Test score with the current pipeline: 292 of 294 checks on ten visits (`python scripts/evaluate.py`). Not a clean measure: prompts were adjusted after failures on these same visits, and two photo expectations were widened to what the generated image really shows (petersen 09, schmitz 08). Known misses: the carport photo is filed as a possible outdoor-unit spot (aydin), and "no second meter" is not read as Module 1 (hoffmann) — Devin
+23:20 — DECIDED — Generated photos are committed as JPEG, at most 1600 px wide (17 MB for 37 photos); the full-size originals from Gemini (179 MB) stay outside the repo in `var/originals/` — Devin
 22:25 — DECIDED — What is said into the orb goes to the field the user is looking at (the open decision, or the selected answer); without a field in view a bare value is never guessed into one — a spoken "35225" had been kept as a note, and a bare number had landed in the date of birth — Harisankar / Devin
 22:25 — DECIDED — The orb is tap to start, tap to stop; holding it and letting go still works — hold-to-talk was not discoverable — Harisankar
 22:25 — DECIDED — Risks that were only said (an Eternit garage roof, a sealed connection box) are collected in their own pass over each text source and reach the flags with their quote — two of our own test visits showed them missing — Devin

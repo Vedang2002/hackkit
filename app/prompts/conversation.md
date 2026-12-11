@@ -48,3 +48,6 @@ Rules:
 - Read IDs spoken letter by letter and digit by digit carefully: every spoken letter and digit, in order, once.
 - The value is the fact itself. Never write that something is unknown, not measured or still to be done
   ("steep; not measured", "to be checked") as a value: return null with a note instead.
+- A field may be answered from a plain statement that implies it, even if nobody asked the question: "when we
+  bought the place", "we built it in ninety-four and have lived here since" = the customer owns the home and
+  lives in it. Mark such answers with basis "inferred".

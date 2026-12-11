@@ -170,7 +170,9 @@ def sort_photos(vid: str) -> None:
                 continue
             value, ev, empty, weak = {}, [], [], []
             for s in f["slots"]:
-                picked = sorted(wants[s["id"]], key=lambda c: -c[0])[:s["max"]]
+                picked = sorted(wants[s["id"]], key=lambda c: -c[0])
+                good = [c for c in picked if (c[1]["analysis"] or {}).get("usable", True) or c[1]["id"] in pins]
+                picked = (good or picked)[:s["max"]]  # an unusable photo only stands in a slot nothing better is in: "take it again"
                 if not picked and s["required"]:
                     empty.append(s["title"])
                 for conf, p, why in picked:
@@ -375,20 +377,24 @@ def verify(vid: str, run_id: int) -> str:
         return [(n, out.get(f"C{n}")) for n, _ in batch]
 
     verdicts = dict(x for res in _pool(one, [numbered[i:i + 10] for i in range(0, len(numbered), 10)]) for x in res)
-    dropped = weak = 0
+    dropped = weak = fixes = 0
     with visits.edit(vid) as s2:
         for n, (kind, owner, fid) in numbered:
             c, v = s2["candidates"][kind][owner][fid], verdicts.get(n)
             if not v:
                 continue
             c["audited"], why = True, str(v.get("why") or "").strip()[:200]
-            if v.get("verdict") == "unsupported":
+            fixed = cl.clean_value(comp["by_id"][fid], v.get("value")) if v.get("verdict") == "corrected" and kind == "text" else None
+            if fixed is not None:  # the cited lines do answer the question, just not the way the reader put it
+                c.update(value=fixed, confidence=min(c["confidence"], 0.75), note=f'{c["note"]} Corrected on a second look: {why}'.strip())
+                fixes += 1
+            elif v.get("verdict") in ("unsupported", "corrected"):
                 c.update(value=None, note=f"Not filled: {why}")
                 dropped += 1
             elif v.get("verdict") == "weak":
                 c.update(confidence=min(c["confidence"], 0.5), note=f'{c["note"]} Double-check: {why}'.strip())
                 weak += 1
-    return f"{len(todo)} checked · {dropped} dropped · {weak} to double-check"
+    return f"{len(todo)} checked · {dropped} dropped · {fixes} corrected · {weak} to double-check"
 
 
 # ------------------------------------------------------------------ step 8 · cross-check the sources

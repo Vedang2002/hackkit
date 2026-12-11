@@ -53,6 +53,7 @@ TALK = {  # field -> answer, given only when that field is in the group being as
     "F01": {"value": ["4"], "confidence": 0.9, "evidence": [{"segment": 40, "quote": "ten kilowatt peak please"}]},  # not in the source
     "F04": {"value": ["1"], "confidence": 0.8, "evidence": [{"segment": 2, "quote": "would you want it done"}]},     # wrong line cited
     "F13": {"value": ["9"], "confidence": 0.9, "evidence": [{"segment": 3, "quote": "small heater"}]},              # no such option
+    "F29": {"value": ["< 5 m"], "basis": "measured", "confidence": 0.9, "evidence": [{"segment": 2, "quote": "four to six months"}]},  # the audit corrects it
 }
 
 
@@ -96,7 +97,9 @@ def fake(system, user, images=None, model=None, max_tokens=0, meta=None, effort=
     if system.startswith("You audit proposed answers"):
         calls["verify"] += 1
         blocks = [b for b in user.split(NL + NL) if b.startswith("C")]
-        return {"checks": [{"id": b.split()[0], "why": "A photo cannot show when the customer wants the project.",
+        return {"checks": [{"id": b.split()[0], "verdict": "corrected", "value": ["5-10 m"], "why": "6.1 m is to the house, 4.2 m to the fence."}
+                           if b.split()[1] == "F29" else
+                           {"id": b.split()[0], "why": "A photo cannot show when the customer wants the project.",
                             "verdict": "unsupported" if b.split()[1] == "F03" and "evidence: a photo" in b else "supported"} for b in blocks]}
     if system.startswith("Sources of a home visit disagree"):
         calls["referee"] += 1
@@ -168,6 +171,7 @@ assert it("F13")["status"] == "missing" and it("F13")["value"] is None          
 assert st["candidates"]["photo"][pids[0]][A["F03"]]["value"] is None                    # the audit dropped the photo's guess
 assert st["candidates"]["photo"][pids[2]] == {}                                         # answers of an unusable photo are ignored
 assert it("F02")["status"] == "missing"                                                 # never mentioned
+assert it("F29")["display"] == "5-10 m" and it("F29")["status"] == "filled" and "Corrected on a second look" in it("F29")["note"]
 # --- photo vs conversation: always a conflict for the human, whatever the referee says -----------------------
 assert it("F18")["status"] == "conflict" and len(it("F18")["alternatives"]) == 2, it("F18")
 assert {e["type"] for e in it("F18")["evidence"]} == {"photo", "transcript"}

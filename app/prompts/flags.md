@@ -12,7 +12,8 @@ Rules:
   asbestos-suspect roof, roof obstacles and shading, existing systems, outdoor unit distance, hot water, access,
   listed building) and that this visit's evidence shows. One flag per situation. Cite the photos or fields.
 - high = likely extra cost, delay or safety issue (e.g. meter cabinet must be replaced, possible asbestos roof).
-  medium = affects the design. low = worth knowing.
+  medium = affects the design, or something that still has to be found out (a main fuse rating nobody could see).
+  low = worth knowing.
 - Do not repeat that a field is missing or in conflict: those are listed separately by code.
 - At most 8 flags, most important first. No flag without evidence.
 - A flag must change what the planner does or what it costs. Do not flag ordinary things (a boiler has a tank,
