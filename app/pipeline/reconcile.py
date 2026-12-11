@@ -1,0 +1,175 @@
+"""S5 grounding gate + S6 reconcile. Pure Python: no model calls.
+
+Every claim must quote the segment it cites (fuzzy match) and use real item/option ids, else it is dropped and logged.
+Then per item: rank claims by HOW they are known, then by time; detect real conflicts; keep the belief history.
+"""
+import re
+from difflib import SequenceMatcher
+
+from ..checklist import Checklist
+
+# How much a claim counts. Photo evidence is added later with its own weight.
+WEIGHT = {"photo": 6, "measured": 5, "corrected": 5, "stated": 4, "wish": 3, "guess": 2, "hearsay": 1,
+          "suggestion": 0, "other_property": -1, "other_person": -1, "small_talk": -1}
+KIND_LABEL = {"photo": "seen on photo", "measured": "measured", "corrected": "corrected", "stated": "stated",
+              "wish": "customer wish", "guess": "guess", "hearsay": "hearsay", "suggestion": "consultant suggestion",
+              "other_property": "another property", "other_person": "another person", "small_talk": "small talk"}
+FILL_AT = 3          # a claim needs at least this weight to fill a field
+CONFLICT_AT = 4      # two disagreeing claims at or above this weight (and the later one isn't a correction) = Conflict
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"[^a-z0-9 ]", " ", s.lower()).split().__str__()
+
+
+def quote_matches(quote: str, text: str) -> float:
+    q = " ".join(re.sub(r"[^a-z0-9 ]", " ", quote.lower()).split())
+    t = " ".join(re.sub(r"[^a-z0-9 ]", " ", text.lower()).split())
+    if not q:
+        return 0.0
+    if q in t:
+        return 1.0
+    sm = SequenceMatcher(None, q, t)
+    return sum(b.size for b in sm.get_matching_blocks()) / len(q)
+
+
+def ground(claims: list, segments: list, cl: Checklist, scope: list | None = None) -> tuple[list, list]:
+    """S5. Returns (kept, dropped). Also applies the out-of-scope passages from S3."""
+    kept, dropped = [], []
+    out_ranges = [(o["from_segment"], o["to_segment"], o["kind"]) for o in (scope or [])]
+    for c in claims:
+        item = cl.by_id.get(c["item_id"])
+        reason = None
+        if not item:
+            reason = "unknown item id"
+        elif any(p not in {o["id"] for o in item.options} for p in c.get("part_ids", [])):
+            reason = "option does not belong to this item"
+        elif c.get("source") == "transcript":
+            segs = [i for i in c.get("segment_ids", []) if 0 <= i < len(segments)]
+            if not segs:
+                reason = "no valid segment cited"
+            else:
+                best = max(quote_matches(c.get("quote", ""), segments[i]["text"]) for i in segs)
+                c["grounding"] = round(best, 2)
+                if best < 0.6:
+                    reason = f"quote not found in cited segment ({best:.2f})"
+                c["time"] = segments[min(segs)]["timeSeconds"]
+                c["speaker"] = segments[min(segs)]["speaker"]
+                for a, b, kind in out_ranges:
+                    if any(a <= i <= b for i in segs) and kind != "small_talk" and c["kind"] in ("stated", "guess", "measured"):
+                        c["scope_note"] = f"in a passage flagged as {kind}"
+        if reason:
+            dropped.append({**c, "dropped": reason})
+        else:
+            kept.append(c)
+    return kept, dropped
+
+
+def weight(c: dict) -> int:
+    w = WEIGHT.get(c["kind"], 0)
+    if not c.get("about_this_house", True):
+        w = -1
+    return w
+
+
+def reconcile(cl: Checklist, claims: list, locked: dict | None = None) -> dict:
+    """S6. claims: grounded transcript claims + photo claims. locked: human answers {item_id: {...}}.
+    Returns {item_id: state}. state = value (parts/text/files), status, confidence, evidence, history, note."""
+    locked = locked or {}
+    by_item: dict[str, list] = {}
+    for c in claims:
+        by_item.setdefault(c["item_id"], []).append(c)
+    out = {}
+    for item in cl.items:
+        cs = sorted(by_item.get(item.id, []), key=lambda c: (c.get("time", 1e9), c.get("segment_ids", [0])[:1]))
+        history = [{"time": c.get("time"), "kind": c["kind"], "label": KIND_LABEL.get(c["kind"], c["kind"]),
+                    "weight": weight(c), "parts": c.get("part_ids", []), "text": c.get("text", ""),
+                    "quote": c.get("quote", ""), "segments": c.get("segment_ids", []), "speaker": c.get("speaker"),
+                    "role": c.get("speaker_role"), "source": c.get("source"), "file": c.get("file")} for c in cs]
+        if item.id in locked:
+            out[item.id] = {**locked[item.id], "status": "filled", "confidence": 1.0, "locked": True,
+                            "history": history, "evidence": [{"type": "human", "note": locked[item.id].get("note", "")}]}
+            continue
+        usable = [c for c in cs if weight(c) >= FILL_AT]
+        if item.type in ("Radio", "Checkbox"):      # a choice needs a chosen option; text-only claims are context
+            usable = [c for c in usable if c.get("part_ids")]
+            cs_choice = [c for c in cs if c.get("part_ids")]
+        else:
+            cs_choice = cs
+        st = {"parts": [], "text": "", "files": {}, "status": "missing", "confidence": 0.0, "evidence": [],
+              "history": history, "note": "", "locked": False}
+        if item.type == "Image":
+            for c in cs:
+                if c.get("source") == "photo":
+                    for p in c.get("part_ids", []):
+                        st["files"].setdefault(p, []).append(c["file"])
+            mentioned = [c for c in cs if c.get("source") == "transcript"]
+            req_empty = [o["title"] for o in item.options if o["required"] and not st["files"].get(o["id"])]
+            if st["files"]:
+                st["status"], st["confidence"] = ("missing" if req_empty else "filled"), 0.8
+                st["evidence"] = [{"type": "photo", "file": f} for fs in st["files"].values() for f in fs]
+            if req_empty:
+                st["note"] = "No photo for: " + ", ".join(req_empty) + (
+                    " (the consultant said he took it)" if mentioned else "")
+            out[item.id] = st
+            continue
+        if not usable:
+            weak = [c for c in cs_choice if 0 < weight(c) < FILL_AT]
+            if weak:  # only a guess or hearsay: a human should confirm
+                best = weak[-1]
+                st.update(status="needs_human", confidence=0.3, parts=best.get("part_ids", []), text=best.get("text", ""),
+                          note=f"Only a {KIND_LABEL[best['kind']]}: \"{best.get('quote', '')}\"",
+                          evidence=[_ev(best)])
+            elif cs:
+                st["note"] = "Mentioned only as " + ", ".join(sorted({KIND_LABEL.get(c['kind'], c['kind']) for c in cs}))
+            out[item.id] = st
+            continue
+        top_w = max(weight(c) for c in usable)
+        best = [c for c in usable if weight(c) == top_w][-1]        # strongest kind, latest wins
+        if item.type == "Checkbox":
+            parts = []
+            for c in usable:                                         # union of everything stated about this house
+                for p in c.get("part_ids", []):
+                    if p not in parts:
+                        parts.append(p)
+            st["parts"] = parts
+        elif item.type == "Radio":
+            st["parts"] = best.get("part_ids", [])[:1]
+        else:
+            texts = []
+            for c in usable:
+                if weight(c) >= top_w - 1 and c.get("text") and c["text"] not in texts:
+                    texts.append(c["text"])
+            st["text"] = "; ".join(texts[-3:])
+        st["evidence"] = [_ev(c) for c in usable if weight(c) >= top_w - 1][-3:]
+        st["status"] = "filled"
+        agree = sum(1 for c in usable if set(c.get("part_ids", [])) == set(best.get("part_ids", [])))
+        st["confidence"] = round(min(0.98, 0.45 + 0.08 * top_w + 0.05 * (agree - 1)), 2)
+        if item.type == "Radio":
+            strong = [c for c in usable if weight(c) >= CONFLICT_AT and c.get("part_ids")]
+            values = {tuple(c["part_ids"][:1]) for c in strong}
+            if len(values) > 1:
+                last = strong[-1]
+                photo = [c for c in strong if c["kind"] == "photo"]
+                talk = [c for c in strong if c["kind"] != "photo"]
+                if photo and talk and {tuple(c["part_ids"][:1]) for c in photo} != {tuple(c["part_ids"][:1]) for c in talk}:
+                    st["status"] = "conflict"
+                    st["note"] = "Photo and conversation disagree."
+                elif last["kind"] != "corrected" and len(set(tuple(c["part_ids"][:1]) for c in strong[-2:])) > 1:
+                    st["status"] = "conflict"
+                    st["note"] = "Two statements disagree and neither corrects the other."
+            changed = [h for h in history if h["weight"] > 0 and h["parts"] and h["parts"][:1] != st["parts"]]
+            if changed and st["status"] == "filled":
+                h = changed[-1]
+                st["note"] = f"Changed from \"{', '.join(cl.by_id[item.id].option_text(p) for p in h['parts'])}\" ({h['label']})."
+        if best["kind"] == "guess":
+            st["note"] = (st["note"] + " Based on a guess.").strip()
+        out[item.id] = st
+    return out
+
+
+def _ev(c: dict) -> dict:
+    if c.get("source") == "photo":
+        return {"type": "photo", "file": c.get("file"), "what": c.get("text", ""), "kind": c["kind"]}
+    return {"type": "transcript", "segments": c.get("segment_ids", []), "quote": c.get("quote", ""),
+            "time": c.get("time"), "speaker": c.get("speaker"), "role": c.get("speaker_role"), "kind": c["kind"]}

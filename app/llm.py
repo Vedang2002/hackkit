@@ -199,3 +199,105 @@ def read_document(path: Path, question: str) -> str:
 
 
 _doc_cache: dict = {}
+
+
+# ------------------------------------------------------------------ structured calls (pipeline steps)
+import hashlib
+import sqlite3
+import threading
+
+_cache_lock = threading.Lock()
+CACHE_PATH = config.ROOT / "llm_cache.db"
+
+
+def _cache_get(key: str):
+    with _cache_lock, sqlite3.connect(CACHE_PATH) as c:
+        c.execute("CREATE TABLE IF NOT EXISTS cache (k TEXT PRIMARY KEY, v TEXT)")
+        row = c.execute("SELECT v FROM cache WHERE k=?", (key,)).fetchone()
+    return json.loads(row[0]) if row else None
+
+
+def _cache_put(key: str, value) -> None:
+    with _cache_lock, sqlite3.connect(CACHE_PATH) as c:
+        c.execute("CREATE TABLE IF NOT EXISTS cache (k TEXT PRIMARY KEY, v TEXT)")
+        c.execute("INSERT OR REPLACE INTO cache VALUES (?,?)", (key, json.dumps(value)))
+
+
+def image_part(path: Path, detail: str = "high") -> dict:
+    """An image for json_call's user content."""
+    mime = mimetypes.guess_type(path.name)[0] or "image/jpeg"
+    data = base64.standard_b64encode(path.read_bytes()).decode()
+    return {"type": "image_url", "image_url": {"url": f"data:{mime};base64,{data}", "detail": detail}}
+
+
+def json_call(name: str, system: str, user: str | list, schema: dict, model: str | None = None,
+              max_tokens: int = 4000, use_cache: bool = True) -> dict:
+    """One model call that must return JSON matching `schema` (strict). Cached by input hash, so lab reruns
+    only pay for steps whose inputs changed. `name` labels the generation in Langfuse (e.g. 'transcript-claims')."""
+    model = model or config.MODEL
+    content = user if isinstance(user, list) else [{"type": "text", "text": user}]
+    key = hashlib.sha256(json.dumps([name, model, system, content, schema], sort_keys=True).encode()).hexdigest()
+    if use_cache and (hit := _cache_get(key)) is not None:
+        with span(f"{name} (cached)", input={"cache": key[:12]}) as s:
+            s.update(output=hit)
+        return hit
+    if config.DRY_RUN:
+        raise RuntimeError("DRY_RUN: no model key")
+    _check_budget()
+    if config.PROVIDER != "openai":
+        raise NotImplementedError("json_call is implemented for OpenAI; add an Anthropic branch here if switching.")
+    kwargs = dict(model=model, max_completion_tokens=max_tokens * 4,
+                  messages=[{"role": "system", "content": system}, {"role": "user", "content": content}],
+                  response_format={"type": "json_schema",
+                                   "json_schema": {"name": name.replace("-", "_")[:60], "strict": True, "schema": schema}})
+    if config.LANGFUSE_ENABLED:
+        kwargs["name"] = name
+    resp = _client.chat.completions.create(**kwargs)
+    u = resp.usage
+    store.add_usage(getattr(u, "prompt_tokens", 0) or 0, getattr(u, "completion_tokens", 0) or 0)
+    out = json.loads(resp.choices[0].message.content)
+    if use_cache:
+        _cache_put(key, out)
+    return out
+
+
+def transcribe(audio_path: Path, model: str = "gpt-4o-transcribe") -> dict:
+    """Speech-to-text with segment timestamps when the model provides them."""
+    with open(audio_path, "rb") as f:
+        r = _client.audio.transcriptions.create(model=model, file=f, response_format="json")
+    return {"text": r.text}
+
+
+def speak(text: str, out_path: Path, model: str = "gpt-4o-mini-tts", voice: str = "alloy") -> Path:
+    """Text-to-speech to an mp3 file (the copilot's spoken prompt)."""
+    with _client.audio.speech.with_streaming_response.create(model=model, voice=voice, input=text) as r:
+        r.stream_to_file(out_path)
+    return out_path
+
+
+def parallel(fn, items, workers: int = 8) -> list:
+    """Map fn over items in threads, keeping the current Langfuse span as parent (copies contextvars per task)."""
+    import contextvars
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=max(1, min(workers, len(items) or 1))) as ex:
+        futs = [ex.submit(contextvars.copy_context().run, fn, it) for it in items]
+        return [f.result() for f in futs]
+
+
+def score_trace(name: str, value, comment: str = "") -> None:
+    """Attach a score to the current Langfuse trace (lab metrics: accuracy, invented answers, cost)."""
+    if config.LANGFUSE_ENABLED:
+        from langfuse import get_client
+
+        get_client().score_current_trace(name=name, value=value, comment=comment or None)
+
+
+def current_trace_url() -> str:
+    if not config.LANGFUSE_ENABLED:
+        return ""
+    from langfuse import get_client
+
+    c = get_client()
+    tid = c.get_current_trace_id()
+    return c.get_trace_url(trace_id=tid) if tid else ""
