@@ -80,9 +80,16 @@ def describe_slot(f: dict, s: dict) -> str:
 # ------------------------------------------------------------------ values
 def _option(f: dict, token) -> str | None:
     """Accept an option id, its number, or its text."""
-    t = str(token).strip().rstrip(")").strip().lower()
+    raw = str(token).strip().lower()
+    flat = "".join(c for c in raw if c.isalnum())
+    for o in f.get("options", []):  # exact id or text first; then the text without punctuation; then the option number
+        if raw in (o["id"].lower(), o["text"].strip().lower()):
+            return o["id"]
     for o in f.get("options", []):
-        if t in (o["id"].lower(), o["key"], o["text"].strip().lower()):
+        if flat and flat == "".join(c for c in o["text"].lower() if c.isalnum()):
+            return o["id"]
+    for o in f.get("options", []):
+        if raw.rstrip(")").strip() == o["key"]:
             return o["id"]
     return None
 

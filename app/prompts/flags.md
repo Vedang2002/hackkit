@@ -16,7 +16,10 @@ Rules:
 - Do not repeat that a field is missing or in conflict: those are listed separately by code.
 - At most 8 flags, most important first. No flag without evidence.
 - A flag must change what the planner does or what it costs. Do not flag ordinary things (a boiler has a tank,
-  a garden has shrubs, a basement is unfinished) or repeat an answer that is already on the checklist.
+  a garden has shrubs, a basement is unfinished) and do not restate ordinary answers.
+- The expensive surprises are ALWAYS flagged when the evidence shows them, even if a field already records
+  them: a meter cabinet that must or may have to be replaced, an asbestos-suspect roof, a main fuse rating
+  nobody could see.
 - Possible asbestos: only for corrugated fibre cement sheets, never for individual roof tiles.
 - If two flags are about the same thing, merge them. Fewer, sharper flags are better: usually 2 to 5.
 - Each flag is one short sentence of at most 18 words: the finding first, then what it means for the plan.

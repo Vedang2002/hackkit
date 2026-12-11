@@ -54,7 +54,7 @@ TALK = {  # field -> answer, given only when that field is in the group being as
 }
 
 
-def fake(system, user, images=None, model=None, max_tokens=0, meta=None):
+def fake(system, user, images=None, model=None, max_tokens=0, meta=None, effort=None):
     if system.startswith("You look at one photo taken"):
         calls["photo"] += 1
         n = calls["photo"] - 1
@@ -203,6 +203,10 @@ assert cl.hidden_fields(other, {"q": {"value": "yes"}}) == {"gone"}
 assert cl.hidden_fields(other, {"q": {"value": "no"}}) == {"shown", "pic", "sig", "plan"}
 assert [f["alias"] for f in other["fields"] if f["fillable"]] == ["F01", "F02", "F03", "F04"] and not other["by_id"]["plan"]["fillable"]
 assert cl.clean_value(other["by_id"]["pic"], {"p": ["a", "b"], "x": ["c"]}) == {"p": ["a"]}  # slot limit, unknown slot
+f29, f33 = comp["by_alias"]["F29"], comp["by_alias"]["F33"]                                  # option texts with brackets and symbols
+assert cl.display(f29, cl.clean_value(f29, ["Detached (> 50 m)"])) == "Detached (> 50 m)"
+assert cl.display(f33, cl.clean_value(f33, "EEBUS (digital)")) == "EEBUS (digital)" and cl.clean_value(f33, "eebus digital") is not None
+assert cl.display(f29, cl.clean_value(f29, "5)")) == "< 5 m" and cl.clean_value(f29, "7") is None and cl.clean_value(f33, "EEBUS") is None
 print("any-checklist OK")
 
 # --- the API the page uses ----------------------------------------------------------------------------------

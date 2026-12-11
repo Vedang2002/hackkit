@@ -41,6 +41,8 @@ def _conn() -> sqlite3.Connection:
 def init() -> None:
     with _lock, _conn() as c:
         c.executescript(SCHEMA)
+        if "usd" not in [r["name"] for r in c.execute("PRAGMA table_info(usage)")]:
+            c.execute("ALTER TABLE usage ADD COLUMN usd REAL DEFAULT 0")
 
 
 def q(sql: str, args: tuple = ()) -> list[dict]:
@@ -88,15 +90,15 @@ def add_approval(run_id, tool, tool_input, reason) -> int:
 
 
 # --- token budget ---------------------------------------------------------
-def add_usage(input_tokens: int, output_tokens: int) -> None:
+def add_usage(input_tokens: int, output_tokens: int, usd: float = 0.0) -> None:
     d = date.today().isoformat()
-    x("""INSERT INTO usage (day, input_tokens, output_tokens, calls) VALUES (?,?,?,1)
+    x("""INSERT INTO usage (day, input_tokens, output_tokens, calls, usd) VALUES (?,?,?,1,?)
          ON CONFLICT(day) DO UPDATE SET input_tokens=input_tokens+excluded.input_tokens,
-         output_tokens=output_tokens+excluded.output_tokens, calls=calls+1""",
-      (d, input_tokens, output_tokens))
+         output_tokens=output_tokens+excluded.output_tokens, calls=calls+1, usd=COALESCE(usd,0)+excluded.usd""",
+      (d, input_tokens, output_tokens, usd))
 
 
 def usage_today() -> dict:
     rows = q("SELECT * FROM usage WHERE day=?", (date.today().isoformat(),))
     return rows[0] if rows else {"day": date.today().isoformat(), "input_tokens": 0,
-                                 "output_tokens": 0, "calls": 0}
+                                 "output_tokens": 0, "calls": 0, "usd": 0.0}

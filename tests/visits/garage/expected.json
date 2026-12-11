@@ -1,0 +1,59 @@
+{
+ "fields": {
+  "F03": "In 2-3 months",
+  "F07": "Owner and primary residence",
+  "F12": {
+   "contains": [
+    "30"
+   ]
+  },
+  "F13": {
+   "any_of": [
+    "Frankfurt pan tile",
+    {
+     "status": "conflict"
+    }
+   ]
+  },
+  "F15": {
+   "status": "filled"
+  },
+  "F22": {
+   "status": "missing"
+  },
+  "F01": null,
+  "F06": null,
+  "F17": null,
+  "F31": null
+ },
+ "photos": {
+  "j2dsl7": [
+   "S02",
+   "S03"
+  ],
+  "ud0zlw": [
+   "S04",
+   "S02"
+  ],
+  "jjtt1y": [
+   "S05"
+  ],
+  "lzqddu": [
+   "S07"
+  ],
+  "dojgfx": [
+   "-",
+   "S05",
+   "S13",
+   "S17"
+  ]
+ },
+ "flags": [
+  [
+   "asbestos"
+  ],
+  [
+   "meter cabinet"
+  ]
+ ]
+}

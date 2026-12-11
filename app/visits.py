@@ -60,7 +60,12 @@ def edit(vid: str):
 
 
 def delete(vid: str) -> None:
+    """The visit and its photo files."""
+    import shutil
     store.x("DELETE FROM visits WHERE id=?", (vid,))
+    d = (config.VISITS_DIR / vid).resolve()
+    if d.parent == config.VISITS_DIR.resolve() and d.is_dir():
+        shutil.rmtree(d, ignore_errors=True)
 
 
 # ------------------------------------------------------------------ photos

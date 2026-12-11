@@ -118,7 +118,7 @@ def read_photos(vid: str, run_id: int) -> int:
             data = llm.json_call(system, f"Photo slots of this checklist:\n{slot_text}\n\nFields of this checklist:\n{field_text}"
                                          f"\n\nMeasured by code: {json.dumps(p['metrics'])}\n\nDescribe the attached photo as JSON.",
                                  images=[visits.photo_path(vid, p["id"], "model").read_bytes()],
-                                 model=config.MODEL_VISION, max_tokens=1400, meta=meta)
+                                 model=config.MODEL_VISION, max_tokens=1400, meta=meta, effort=config.EFFORT["vision"])
             a = _clean_photo(data, comp, p)
             for x in (data.get("answers") or []) if a["usable"] else []:  # what this photo itself answers
                 f = comp["by_alias"].get(str(x.get("field", "")).strip().upper()) if isinstance(x, dict) else None
@@ -201,7 +201,7 @@ def identify_speakers(vid: str, run_id: int) -> int:
         else:
             try:
                 got = llm.json_call(_prompt("roles"), _lines(src) + "\n\nReply as JSON.", model=config.MODEL_FAST,
-                                    max_tokens=400, meta=meta).get("speakers") or {}
+                                    max_tokens=400, meta=meta, effort=config.EFFORT["fast"]).get("speakers") or {}
             except Exception as e:
                 got, meta["error"] = {}, f"{type(e).__name__}: {e}"
             roles = {sp: {"role": r if (r := (got.get(sp) or {}).get("role")) in ROLES else "third_party",
@@ -282,7 +282,8 @@ def read_sources(vid: str, run_id: int) -> int:
         user = (f'Source: {src["kind"].replace("_", " ")} "{src["name"]}"\n\n{_lines(src)}\n\nFields to fill from this source:\n'
                 + "\n".join(cl.describe(f) for f in group) + "\n\nAnswer as JSON.")  # source first: shared, cacheable prefix
         try:
-            answers = _clean_answers(llm.json_call(system, user, max_tokens=2500, meta=meta), comp, src, {f["id"] for f in group})
+            answers = _clean_answers(llm.json_call(system, user, model=config.MODEL_READ, max_tokens=2500, meta=meta,
+                                                   effort=config.EFFORT["read"]), comp, src, {f["id"] for f in group})
         except Exception as e:
             answers, meta["error"] = None, f"{type(e).__name__}: {e}"
         store.log_step(run_id, "read", f'{src["id"]} · {group[0]["segment"] if len(group) < len(everything) else "all fields"}',
@@ -337,7 +338,7 @@ def verify(vid: str, run_id: int) -> str:
         meta = {}
         try:
             got = llm.json_call(_prompt("verify"), "\n\n".join(show(n, job) for n, job in batch) + "\n\nAudit each one as JSON.",
-                                model=config.MODEL_AUDIT, max_tokens=1200, meta=meta).get("checks") or []
+                                model=config.MODEL_AUDIT, max_tokens=1200, meta=meta, effort=config.EFFORT["audit"]).get("checks") or []
         except Exception as e:  # not audited now: audited on the next run
             got, meta["error"] = [], f"{type(e).__name__}: {e}"
         out = {str(x.get("id", "")).strip().upper(): x for x in got if isinstance(x, dict)}
@@ -428,7 +429,8 @@ def cross_check(vid: str, run_id: int) -> str:
             verdicts = st["referee"]["verdicts"]
         else:
             try:
-                got = llm.json_call(_prompt("referee"), cases + "\n\nDecide as JSON.", max_tokens=1500, meta=meta).get("decisions") or []
+                got = llm.json_call(_prompt("referee"), cases + "\n\nDecide as JSON.", model=config.MODEL_JUDGE, max_tokens=1500, meta=meta,
+                                    effort=config.EFFORT["judge"]).get("decisions") or []
                 verdicts = {str(d.get("field", "")).strip().upper(): d for d in got if isinstance(d, dict)}
             except Exception as e:  # no referee: every dispute stays a conflict for the human
                 meta["error"] = f"{type(e).__name__}: {e}"
@@ -484,7 +486,7 @@ def assess(vid: str, run_id: int) -> str:
     if pics or answers:
         data = llm.json_call(_prompt("flags"), "Photos:\n" + "\n".join(json.dumps(p, ensure_ascii=False) for p in pics) + "\n\nAnswers:\n"
                              + "\n".join(json.dumps(a, ensure_ascii=False) for a in answers) + "\n\nList the flags as JSON.",
-                             max_tokens=1200, meta=meta)
+                             model=config.MODEL_JUDGE, max_tokens=1200, meta=meta, effort=config.EFFORT["judge"])
         by_alias = {p["alias"]: p["id"] for p in everyone}
         for x in data.get("flags") or []:
             if not isinstance(x, dict) or not str(x.get("text") or "").strip():
@@ -641,7 +643,7 @@ def hear(vid: str, text: str, run_id: int | None = None) -> dict:
     meta, changed = {}, []
     try:
         data = llm.json_call(_prompt("voice"), f"Said: {json.dumps(text)}\n\nFields:\n{now}\n\nReply as JSON.",
-                             model=config.MODEL_FAST, max_tokens=700, meta=meta)
+                             model=config.MODEL_VOICE, max_tokens=700, meta=meta, effort=config.EFFORT["fast"])
     except Exception as e:  # if the router fails, nothing is lost: the words are kept as a note
         data, meta["error"] = {"keep_as_note": True}, f"{type(e).__name__}: {e}"
     for c in data.get("changes") or []:
@@ -649,9 +651,9 @@ def hear(vid: str, text: str, run_id: int | None = None) -> dict:
         if f and f["type"] != "Image" and cl.clean_value(f, c.get("value")) is not None:
             set_item(vid, f["id"], c.get("value"), said=text)
             changed.append({"field": f["id"], "title": f["title"], "display": cl.display(f, cl.clean_value(f, c.get("value")))})
-    note = not changed  # nothing settled directly: read it like any other source
+    note = bool(data.get("keep_as_note")) or not changed  # facts no field took directly are read like any other source
     src = visits.add_source(vid, "voice_note", "Voice note", [{"speaker": "Consultant", "text": text}])
-    if changed:  # already applied: keep it on record, do not read it again
+    if not note:  # fully applied: keep it on record, do not read it again
         with visits.edit(vid) as s:
             mine = next(x for x in s["sources"] if x["id"] == src["id"])
             mine["read"], mine["roles"] = True, {"Consultant": {"role": "consultant", "name": ""}}

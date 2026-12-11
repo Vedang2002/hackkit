@@ -1,0 +1,85 @@
+{
+ "fields": {
+  "F04": {
+   "any_of": [
+    "No",
+    null
+   ]
+  },
+  "F06": null,
+  "F07": "Owner and primary residence",
+  "F08": "Yes",
+  "F09": {
+   "status": "missing"
+  },
+  "F12": {
+   "contains": [
+    "35"
+   ]
+  },
+  "F13": "Pantile",
+  "F15": {
+   "status": "missing"
+  },
+  "F16": "Not sure",
+  "F17": null,
+  "F18": [
+   "Hot water storage tank",
+   "Instantaneous water heater"
+  ],
+  "F19": "Yes",
+  "F21": {
+   "contains": [
+    "300"
+   ]
+  },
+  "F22": {
+   "status": "missing"
+  },
+  "F23": {
+   "contains": [
+    "71",
+    "185"
+   ]
+  },
+  "F29": "< 5 m",
+  "F30": {
+   "contains": [
+    "shaft"
+   ]
+  },
+  "F34": {
+   "any_of": [
+    "No",
+    null
+   ]
+  },
+  "F39": null,
+  "F40": {
+   "any_of": [
+    "No",
+    null
+   ]
+  },
+  "F47": {
+   "contains": [
+    "1946"
+   ]
+  },
+  "F48": "Module 1",
+  "F49": "EEBUS (digital)",
+  "F50": {
+   "contains": [
+    "1ITR0057214869"
+   ]
+  },
+  "F52": "No"
+ },
+ "photos": {},
+ "flags": [],
+ "no_flags": [
+  [
+   "asbestos"
+  ]
+ ]
+}

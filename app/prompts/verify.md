@@ -7,12 +7,16 @@ Reply with one JSON object:
 
 - supported: the evidence states, measures or directly shows the answer to exactly this question. An answer that
   follows plainly from what was said (they bought the house and live in it alone = owner and resident) is supported.
+- Fields that record a choice or plan for this project (when to do it, how big, which tariff option, how something
+  will be connected, whether to apply for something) are answered by what was decided or agreed in the
+  conversation, by the customer or by the consultant: "Then module one", "no second meter", "it connects via
+  EEBUS, no relay" are supported answers to those fields.
 - weak: plausible, but a careful planner would double-check: a rough guess, or an indirect inference.
 - unsupported, if any of these holds:
   - the evidence is about something else than the field asks (a count of slots is not a number or ID; a sentence
     about one topic does not answer a yes/no question about another);
-  - it is a plan, wish, offer or expectation, not something that has happened or exists ("I'm getting more
-    offers" does not mean an offer was received);
+  - the field asks whether something HAS happened or already exists, and the evidence is only a plan, wish or
+    expectation ("I'm getting more offers" does not mean an offer was received);
   - it is about another person, another building or a played recording;
   - the proposed answer contradicts the quote (the quote says no, the answer says yes);
   - a photo cannot show it: a distance or dimension, or that something does not exist.

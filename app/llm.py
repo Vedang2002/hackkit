@@ -31,6 +31,8 @@ def _check_budget() -> None:
     u = store.usage_today()
     if u["input_tokens"] + u["output_tokens"] >= config.DAILY_TOKEN_CAP:
         raise BudgetExceeded("Daily token cap reached (DAILY_TOKEN_CAP).")
+    if (u.get("usd") or 0) >= config.DAILY_USD_CAP:
+        raise BudgetExceeded(f"Today's spend reached ${config.DAILY_USD_CAP:.2f} (DAILY_USD_CAP).")
 
 
 def chat(system: str, messages: list, tools: list | None = None, max_tokens: int = 2048, model: str | None = None):
@@ -180,8 +182,48 @@ def _parse_json(text: str) -> dict:
     return data
 
 
+SPENT: dict = {}  # model -> {calls, input, cached, output, reasoning}: what this process has used, for cost per visit
+_spent_lock = __import__("threading").Lock()
+
+
+def price(model: str, tin: int, cached: int, tout: int) -> float:
+    """USD for one call at list price; 0 for a model we have no price for."""
+    p = config.PRICES.get(model)
+    return ((tin - cached) * p[0] + cached * p[1] + tout * p[2]) / 1e6 if p else 0.0
+
+
+def _spend(model: str, tin: int, cached: int, tout: int, reasoning: int) -> None:
+    with _spent_lock:
+        s = SPENT.setdefault(model, {"calls": 0, "input": 0, "cached": 0, "output": 0, "reasoning": 0})
+        for k, v in (("calls", 1), ("input", tin), ("cached", cached), ("output", tout), ("reasoning", reasoning)):
+            s[k] += v or 0
+
+
+def spent() -> dict:
+    with _spent_lock:
+        return {m: dict(v) for m, v in SPENT.items()}
+
+
+def cost(after: dict, before: dict | None = None) -> dict:
+    """USD and token totals between two spent() snapshots. Models without a known price are listed, not priced."""
+    out = {"usd": 0.0, "input": 0, "cached": 0, "output": 0, "reasoning": 0, "calls": 0, "by_model": {}, "unpriced": []}
+    for m, a in after.items():
+        d = {k: a[k] - ((before or {}).get(m) or {}).get(k, 0) for k in a}
+        if not d["calls"]:
+            continue
+        usd = price(m, d["input"], d["cached"], d["output"])
+        if m not in config.PRICES:
+            out["unpriced"].append(m)
+        out["by_model"][m] = {**d, "usd": round(usd, 4)}
+        out["usd"] += usd
+        for k in ("input", "cached", "output", "reasoning", "calls"):
+            out[k] += d[k]
+    out["usd"] = round(out["usd"], 4)
+    return out
+
+
 def json_call(system: str, user: str, images: list | None = None, model: str | None = None,
-              max_tokens: int = 1500, meta: dict | None = None) -> dict:
+              max_tokens: int = 1500, meta: dict | None = None, effort: str | None = None) -> dict:
     """One model call that must answer with a JSON object. `images` are JPEG bytes. Retries once if the reply
     does not parse. `meta`, if given, receives model, tokens and seconds for the trace."""
     import time
@@ -196,11 +238,13 @@ def json_call(system: str, user: str, images: list | None = None, model: str | N
                 {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{p}"}} for p in pics]
             kwargs = dict(model=model, response_format={"type": "json_object"}, max_completion_tokens=max_tokens * 4,
                           messages=[{"role": "system", "content": system}, {"role": "user", "content": content}])
-            if config.REASONING_EFFORT:
-                kwargs["reasoning_effort"] = config.REASONING_EFFORT
+            if effort or config.REASONING_EFFORT:
+                kwargs["reasoning_effort"] = effort or config.REASONING_EFFORT
             r = _client.chat.completions.create(**kwargs)
             text = r.choices[0].message.content or ""
             a, b = r.usage.prompt_tokens or 0, r.usage.completion_tokens or 0
+            hit = getattr(getattr(r.usage, "prompt_tokens_details", None), "cached_tokens", 0) or 0
+            _spend(model, a, hit, b, getattr(getattr(r.usage, "completion_tokens_details", None), "reasoning_tokens", 0) or 0)
         else:
             content = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": p}}
                        for p in pics] + [{"type": "text", "text": user}]
@@ -208,7 +252,9 @@ def json_call(system: str, user: str, images: list | None = None, model: str | N
                                         system=[{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}])
             text = "".join(b.text for b in r.content if b.type == "text")
             a, b = r.usage.input_tokens or 0, r.usage.output_tokens or 0
-        store.add_usage(a, b)
+            hit = getattr(r.usage, "cache_read_input_tokens", 0) or 0
+            _spend(model, a, hit, b, 0)
+        store.add_usage(a, b, price(model, a, hit, b))
         tin, tout = tin + a, tout + b
         try:
             data = _parse_json(text)

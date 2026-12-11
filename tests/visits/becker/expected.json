@@ -130,11 +130,21 @@
    "S09",
    "S07"
   ],
-  "dojgfx": []
+  "dojgfx": [
+   "-",
+   "S05",
+   "S13",
+   "S17"
+  ]
  },
  "flags": [
   [
    "meter cabinet"
+  ]
+ ],
+ "no_flags": [
+  [
+   "asbestos"
   ]
  ]
 }

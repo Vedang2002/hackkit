@@ -20,7 +20,7 @@ Only the product lead edits `docs/*.md` directly; everyone else uses `/log` so t
 
 ## Stack (already set up; do not swap without a logged decision)
 - Python 3.11, FastAPI, one service. Entry: `app/main.py`.
-- LLM: Anthropic or OpenAI (`LLM_PROVIDER`) via `app/llm.py` only (`MODEL` for reasoning, `MODEL_FAST` for bulk document reading). Never call an SDK elsewhere. To switch provider, change only `app/llm.py`.
+- LLM: Anthropic or OpenAI (`LLM_PROVIDER`) via `app/llm.py` only. Never call an SDK elsewhere. Model per step in `app/config.py`: `MODEL` (photos, audit, judging, flags, voice changes), `MODEL_FAST` (reads the conversation, speakers); override one step with `MODEL_VISION`, `MODEL_READ`, `MODEL_AUDIT`, `MODEL_JUDGE`, `MODEL_VOICE`. Before changing a model or a prompt, measure: `scripts/bench.sh label=model` then `python scripts/bench_table.py` (score, seconds and dollars per set-up on `tests/visits/`).
 - Agent loop: `app/agent.py`. Roles: `app/agents/<role>.md` (frontmatter `description`, `tools`; body = instructions). `orchestrator` splits work and calls `delegate`. Add a role = add a file. Tools: `app/tools.py` (`@tool`). State + trace: SQLite via `app/store.py`.
 - Data in: `app/ingest.py` syncs `DATA_DIR` or a remote zip (`DATA_ARCHIVE_URL` + `DATA_API_TOKEN`), diffs by checksum, records new drops.
 - UI: `app/static/` (vanilla JS + plain CSS, no build step, nothing loaded from the internet). Keep the `/api/*` contracts.
