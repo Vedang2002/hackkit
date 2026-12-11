@@ -81,6 +81,9 @@ In your coding sessions:
 ## Using Codex or another agent
 AGENTS.md is the shared standard file most coding agents read (Codex reads it natively; Claude Code reads it through CLAUDE.md). The workflows are plain markdown in `.claude/skills/`: in Codex, say "run /scope <args>" and it follows AGENTS.md's instruction to open `.claude/skills/scope/SKILL.md`. The app's own agents use the Anthropic API; to switch provider, change only `app/llm.py`.
 
+## The pipeline (every hackathon)
+`docs/PIPELINE.md`: which command to run when, from the night before to the lessons afterwards. Open it first.
+
 ## From kickoff
 Follow `docs/PLAYBOOK.md`: 8 phases, each with a gate. Short version: understand (1 h) → choose (30 min) → thin slice live (by K+5 h) → deepen + interviews → story lock (D−8 h) → freeze (D−3 h) → submit (D−1 h) → rehearse 3×.
 
