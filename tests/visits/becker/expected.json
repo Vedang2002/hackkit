@@ -1,0 +1,140 @@
+{
+ "fields": {
+  "F01": "10-15 kWp",
+  "F02": "Yes",
+  "F03": "In 4-6 months",
+  "F04": {
+   "any_of": [
+    "No",
+    null
+   ]
+  },
+  "F05": {
+   "contains": [
+    "backup"
+   ]
+  },
+  "F06": null,
+  "F07": "Owner and primary residence",
+  "F08": "Yes",
+  "F12": {
+   "contains": [
+    "28"
+   ]
+  },
+  "F13": "Frankfurt pan tile",
+  "F16": "Yes",
+  "F17": null,
+  "F18": [
+   "Hot water storage tank",
+   "Instantaneous water heater"
+  ],
+  "F19": {
+   "any_of": [
+    "No",
+    null
+   ]
+  },
+  "F21": {
+   "contains": [
+    "160"
+   ]
+  },
+  "F22": {
+   "status": "missing"
+  },
+  "F23": {
+   "contains": [
+    "72",
+    "192"
+   ]
+  },
+  "F29": "10-20 m",
+  "F31": {
+   "contains": [
+    "1966"
+   ]
+  },
+  "F32": "Module 1",
+  "F33": null,
+  "F34": "No",
+  "F36": {
+   "contains": [
+    "1ESY1161204937"
+   ]
+  },
+  "F37": {
+   "contains": [
+    "stairs"
+   ]
+  },
+  "F38": {
+   "contains": [
+    "1ESY1161204937",
+    "1EMH0015882306"
+   ]
+  },
+  "F39": "Single-family house",
+  "F40": "Yes",
+  "F41": "Yes",
+  "F47": {
+   "contains": [
+    "1966"
+   ]
+  },
+  "F48": "Module 1",
+  "F49": null,
+  "F50": {
+   "contains": [
+    "1ESY1161204937"
+   ]
+  },
+  "F52": "No"
+ },
+ "photos": {
+  "lzqddu": [
+   "S07"
+  ],
+  "jjtt1y": [
+   "S05"
+  ],
+  "z587n9": [
+   "S15"
+  ],
+  "ud0zlw": [
+   "S04",
+   "S02"
+  ],
+  "6rqpx3": [
+   "S02",
+   "S03"
+  ],
+  "5cq8xi": [
+   "S11"
+  ],
+  "djus69": [
+   "S12"
+  ],
+  "ts3bdc": [
+   "S10"
+  ],
+  "boe3nl": [
+   "S01",
+   "S11"
+  ],
+  "pg4729": [
+   "S01",
+   "S11"
+  ],
+  "b30evs": [
+   "S09",
+   "S07"
+  ],
+  "dojgfx": []
+ },
+ "flags": [
+  [
+   "meter cabinet"
+  ]
+ ]
+}

@@ -11,7 +11,7 @@ OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 # anthropic | openai. Blank = whichever key is set (Anthropic wins if both are).
 PROVIDER = (os.getenv("LLM_PROVIDER", "").strip().lower()
             or ("openai" if OPENAI_API_KEY and not ANTHROPIC_API_KEY else "anthropic"))
-_DEFAULTS = {"anthropic": ("claude-sonnet-5-5", "claude-haiku-5-5"), "openai": ("gpt-5-mini", "gpt-5-mini")}
+_DEFAULTS = {"anthropic": ("claude-sonnet-5-5", "claude-haiku-5-5"), "openai": ("gpt-5.4", "gpt-5.4-mini")}
 MODEL = os.getenv("MODEL") or _DEFAULTS[PROVIDER][0]            # reasoning, tool use
 MODEL_FAST = os.getenv("MODEL_FAST") or _DEFAULTS[PROVIDER][1]  # bulk reading of scans / PDFs; set = MODEL if quality drops
 DRY_RUN = not (OPENAI_API_KEY if PROVIDER == "openai" else ANTHROPIC_API_KEY)  # app still runs end to end without a key
@@ -48,4 +48,6 @@ STT_MODEL = os.getenv("STT_MODEL") or "gpt-4o-mini-transcribe"
 TTS_MODEL = os.getenv("TTS_MODEL") or "gpt-4o-mini-tts"
 TTS_VOICE = os.getenv("TTS_VOICE") or "alloy"
 REASONING_EFFORT = os.getenv("REASONING_EFFORT", "")  # OpenAI reasoning models: minimal | low | medium. Blank = model default
-PIPELINE_WORKERS = int(os.getenv("PIPELINE_WORKERS", "8"))  # model calls in parallel
+PIPELINE_WORKERS = int(os.getenv("PIPELINE_WORKERS", "16"))  # model calls in parallel
+MODEL_VISION = os.getenv("MODEL_VISION") or ("gpt-5.4" if PROVIDER == "openai" else MODEL)  # reads photos: the small model misreads tiles and marks
+MODEL_AUDIT = os.getenv("MODEL_AUDIT") or MODEL_VISION  # the sceptical second look at every answer

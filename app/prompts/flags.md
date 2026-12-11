@@ -8,9 +8,14 @@ Reply with one JSON object:
             "photos": ["P03"], "fields": ["F07"]}]}
 
 Rules:
-- Flag only what this visit's evidence shows: risks that cost money or cause a second visit, things easy to
-  overlook, and information a planner needs that nobody recorded. Cite the photos or fields behind each flag.
+- Raise a flag only for a situation that the domain knowledge above describes (meter cabinet, main fuse,
+  asbestos-suspect roof, roof obstacles and shading, existing systems, outdoor unit distance, hot water, access,
+  listed building) and that this visit's evidence shows. One flag per situation. Cite the photos or fields.
 - high = likely extra cost, delay or safety issue (e.g. meter cabinet must be replaced, possible asbestos roof).
   medium = affects the design. low = worth knowing.
 - Do not repeat that a field is missing or in conflict: those are listed separately by code.
 - At most 8 flags, most important first. No flag without evidence.
+- A flag must change what the planner does or what it costs. Do not flag ordinary things (a boiler has a tank,
+  a garden has shrubs, a basement is unfinished) or repeat an answer that is already on the checklist.
+- Possible asbestos: only for corrugated fibre cement sheets, never for individual roof tiles.
+- If two flags are about the same thing, merge them. Fewer, sharper flags are better: usually 2 to 5.

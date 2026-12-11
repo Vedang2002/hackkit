@@ -1,8 +1,8 @@
 """The site-visit pipeline: separate steps, each logged to the trace, none of them one giant prompt.
 
-  compile checklist → read each photo → sort photos into slots → photo facts per field
-  → who is who → read each text source per checklist segment (quotes verified by code)
-  → cross-check sources → validate → flags
+  compile checklist → read each photo (what it shows, where it belongs, which fields it answers) → sort photos
+  into slots → who is who → read each text source per checklist segment (quotes checked by code)
+  → audit every answer against its evidence → cross-check sources → validate → flags
 
 Every step is idempotent and skips work already done, so "add a photo" or "add a voice note" is just another
 run(): only the new photo or the new source goes to a model. Human answers are never overwritten.
@@ -22,7 +22,7 @@ from . import checklist as cl
 from . import config, llm, photos, store, visits
 
 HERE = Path(__file__).parent
-MIN_SLOT_CONF, MIN_ANSWER_CONF, DUP_BITS = 0.5, 0.6, 6
+MIN_SLOT_CONF, MIN_ANSWER_CONF, SURE_PHOTO, DUP_BITS = 0.5, 0.6, 0.75, 6
 ROLES = ("consultant", "homeowner", "household", "third_party", "media")
 _running: dict[str, threading.Lock] = defaultdict(threading.Lock)
 
@@ -101,22 +101,32 @@ def read_photos(vid: str, run_id: int) -> int:
         return 0
     system = _prompt("photo")
     slot_text = "\n".join(cl.describe_slot(f, s) for f, s in comp["slots"].values()) or "(this checklist has no photo slots)"
+    field_text = "\n".join(cl.describe(f) for g in cl.groups(comp) for f in g) or "(none)"
 
     def one(p):
-        meta = {}
+        meta, found = {}, {}
         try:
-            data = llm.json_call(system, f"Photo slots of this checklist:\n{slot_text}\n\nMeasured by code: "
-                                         f"{json.dumps(p['metrics'])}\n\nDescribe the attached photo as JSON.",
+            data = llm.json_call(system, f"Photo slots of this checklist:\n{slot_text}\n\nFields of this checklist:\n{field_text}"
+                                         f"\n\nMeasured by code: {json.dumps(p['metrics'])}\n\nDescribe the attached photo as JSON.",
                                  images=[visits.photo_path(vid, p["id"], "model").read_bytes()],
-                                 model=config.MODEL_FAST, max_tokens=900, meta=meta)
+                                 model=config.MODEL_VISION, max_tokens=1400, meta=meta)
             a = _clean_photo(data, comp, p)
+            for x in (data.get("answers") or []) if a["usable"] else []:  # what this photo itself answers
+                f = comp["by_alias"].get(str(x.get("field", "")).strip().upper()) if isinstance(x, dict) else None
+                value = cl.clean_value(f, x.get("value")) if f and f["type"] != "Image" else None
+                if value is not None:
+                    found[f["id"]] = {"origin": "photo", "label": f'photo {p["alias"]}', "value": value, "basis": "photo",
+                                      "confidence": _num(x.get("confidence"), 0.5), "superseded": [], "note": "",
+                                      "evidence": [{"type": "photo", "photo": p["id"], "note": str(x.get("why") or "")[:240]}]}
         except Exception as e:  # one unreadable photo must not stop the visit
             a = {"subject": "could not be read", "shows": "", "slots": [], "observations": [], "hidden": [], "readable": [],
                  "risks": [], "issues": p["metrics"]["measured_issues"], "usable": False, "error": f"{type(e).__name__}: {e}"}
         with visits.edit(vid) as s2:
             s2["photos"][p["id"]]["analysis"] = a
+            s2["candidates"]["photo"][p["id"]] = found
         store.log_step(run_id, "photo", p["alias"], {"subject": a["subject"], "slots": [s["alias"] for s in a["slots"]],
-                                                     "issues": a["issues"], "error": a.get("error"), **meta})
+                                                     "issues": a["issues"], "answers": [comp["by_id"][k]["alias"] for k in found],
+                                                     "error": a.get("error"), **meta})
 
     _pool(one, todo)
     return len(todo)
@@ -164,40 +174,6 @@ def sort_photos(vid: str) -> None:
 def _item(f: dict, value, status: str, confidence: float, evidence=(), note: str = "", **extra) -> dict:
     return {"value": value, "display": cl.display(f, value), "status": status, "confidence": round(confidence, 2),
             "evidence": list(evidence), "note": " ".join(note.split()), "source": "pipeline", **extra}
-
-
-# ------------------------------------------------------------------ step 4 · what the photos say per field
-def photo_facts(vid: str, run_id: int) -> str:
-    st = visits.load(vid)
-    comp = cl.compile_checklist(st["checklist"])
-    fields = [f for g in cl.groups(comp) for f in g]
-    everyone = [st["photos"][i] for i in st["photo_order"]]
-    digest = [{"photo": p["alias"], "subject": a["subject"], "observations": a["observations"], "readable": a["readable"],
-               "hidden": a["hidden"], "usable": a["usable"]}
-              for p in everyone for a in [p["analysis"] or {}] if a.get("observations") or a.get("readable")]
-    key = _key([digest, [f["id"] for f in fields]])
-    if st["candidates"].get("photo_key") == key:
-        return "unchanged"
-    out, meta = {}, {}
-    if digest and fields:
-        data = llm.json_call(_prompt("photo_facts"), "Fields:\n" + "\n".join(cl.describe(f) for f in fields) + "\n\nPhotos:\n"
-                             + "\n".join(json.dumps(d, ensure_ascii=False) for d in digest) + "\n\nAnswer as JSON.",
-                             max_tokens=2500, meta=meta)
-        by_alias = {p["alias"]: p["id"] for p in everyone}
-        for a in data.get("answers") or []:
-            f = comp["by_alias"].get(str(a.get("field", "")).strip().upper()) if isinstance(a, dict) else None
-            if not f or f["type"] == "Image":
-                continue
-            value, pics = cl.clean_value(f, a.get("value")), [by_alias[x] for x in _strs(a.get("photos")) if x in by_alias]
-            if value is None or not pics:  # no evidence, no answer
-                continue
-            out[f["id"]] = {"origin": "photo", "value": value, "confidence": _num(a.get("confidence"), 0.5), "basis": "photo",
-                            "evidence": [{"type": "photo", "photo": pid, "note": str(a.get("why") or "")[:240]} for pid in pics],
-                            "superseded": [], "note": ""}
-    with visits.edit(vid) as s2:
-        s2["candidates"]["photo"], s2["candidates"]["photo_key"] = out, key
-    store.log_step(run_id, "photo_facts", "fields answered from photos", {"fields": len(out), **meta})
-    return f"{len(out)} fields"
 
 
 # ------------------------------------------------------------------ step 5 · who is speaking
@@ -315,7 +291,67 @@ def read_sources(vid: str, run_id: int) -> int:
     return len(todo)
 
 
-# ------------------------------------------------------------------ step 7 · cross-check the sources
+# ------------------------------------------------------------------ step 7 · audit every proposed answer
+def verify(vid: str, run_id: int) -> str:
+    """A second, sceptical look: does the cited evidence really support this answer to this question? Unsupported
+    answers are dropped (the field stays missing, with the reason); weak ones go to a person."""
+    st = visits.load(vid)
+    comp = cl.compile_checklist(st["checklist"])
+    srcs = {s["id"]: s for s in st["sources"]}
+    todo = [(kind, owner, fid) for kind in ("photo", "text") for owner, found in st["candidates"][kind].items()
+            for fid, c in found.items() if c["value"] is not None and not c.get("audited") and fid in comp["by_id"]]
+    if not todo:
+        return "0 new"
+
+    def show(n: int, job) -> str:
+        kind, owner, fid = job
+        f, c = comp["by_id"][fid], st["candidates"][kind][owner][fid]
+        if kind == "photo":
+            a = st["photos"][owner]["analysis"]
+            ev = (f'a photo. It shows: {a["shows"]} Observations: {"; ".join(a["observations"])}. Readable text: '
+                  f'{json.dumps(a["readable"], ensure_ascii=False)}. Reason given: {c["evidence"][0]["note"]}')
+        else:
+            by_i, roles = {s["i"]: s for s in srcs[owner]["segments"]}, srcs[owner].get("roles") or {}
+            parts = ["\n".join(f'{">>" if j == e["segment"] else "  "} [{j}] {by_i[j]["speaker"]} '
+                               f'({(roles.get(by_i[j]["speaker"]) or {}).get("role", "unknown")}): {by_i[j]["text"]}'
+                               for j in range(e["segment"] - 2, e["segment"] + 2) if j in by_i) for e in c["evidence"]]
+            ev = ("lines of a " + srcs[owner]["kind"].replace("_", " ") + " (>> marks the cited line):\n" + "\n  --\n".join(parts)
+                  ) if parts else "none: no quote could be found in the source"
+        return (f'C{n} {cl.describe(f)}\n  proposed answer: {json.dumps(cl.display(f, c["value"]), ensure_ascii=False)} '
+                f'(basis: {c["basis"]})\n  evidence: {ev}')
+
+    numbered = list(enumerate(todo))
+
+    def one(batch):
+        meta = {}
+        try:
+            got = llm.json_call(_prompt("verify"), "\n\n".join(show(n, job) for n, job in batch) + "\n\nAudit each one as JSON.",
+                                model=config.MODEL_AUDIT, max_tokens=1200, meta=meta).get("checks") or []
+        except Exception as e:  # not audited now: audited on the next run
+            got, meta["error"] = [], f"{type(e).__name__}: {e}"
+        out = {str(x.get("id", "")).strip().upper(): x for x in got if isinstance(x, dict)}
+        store.log_step(run_id, "verify", f"{len(batch)} answers", {
+            "unsupported": [comp["by_id"][job[2]]["title"] for n, job in batch if (out.get(f"C{n}") or {}).get("verdict") == "unsupported"], **meta})
+        return [(n, out.get(f"C{n}")) for n, _ in batch]
+
+    verdicts = dict(x for res in _pool(one, [numbered[i:i + 10] for i in range(0, len(numbered), 10)]) for x in res)
+    dropped = weak = 0
+    with visits.edit(vid) as s2:
+        for n, (kind, owner, fid) in numbered:
+            c, v = s2["candidates"][kind][owner][fid], verdicts.get(n)
+            if not v:
+                continue
+            c["audited"], why = True, str(v.get("why") or "").strip()[:200]
+            if v.get("verdict") == "unsupported":
+                c.update(value=None, note=f"Not filled: {why}")
+                dropped += 1
+            elif v.get("verdict") == "weak":
+                c.update(confidence=min(c["confidence"], 0.5), note=f'{c["note"]} Double-check: {why}'.strip())
+                weak += 1
+    return f"{len(todo)} checked · {dropped} dropped · {weak} to double-check"
+
+
+# ------------------------------------------------------------------ step 8 · cross-check the sources
 def _agree(f: dict, answers: list) -> object:
     """One value if the candidates are compatible, else None."""
     values = [a["value"] for a in answers]
@@ -351,19 +387,24 @@ def cross_check(vid: str, run_id: int) -> str:
     for f in (f for g in cl.groups(comp) for f in g):
         if (st["items"].get(f["id"]) or {}).get("source") == "human":
             continue
-        cands = [c for c in [st["candidates"]["photo"].get(f["id"])] + [m.get(f["id"]) for m in st["candidates"]["text"].values()] if c]
+        cands = [m[f["id"]] for kind in ("photo", "text") for m in st["candidates"][kind].values() if f["id"] in m]
         answers = [c for c in cands if c["value"] is not None]
         if not answers:  # nothing, or "asked but not answered": stays missing, with the reason
             decided[f["id"]] = _item(f, None, "missing", 0.0, [e for c in cands for e in c["evidence"]],
                                      " ".join(c["note"] for c in cands))
         elif (value := _agree(f, answers)) is not None:
             decided[f["id"]] = _settle(f, value, answers)
+        elif (firm := [a for a in answers if a["origin"] != "photo" and a["basis"] in ("measured", "document")]) and (
+                value := _agree(f, firm)) is not None and all(a["origin"] == "photo" for a in answers if a not in firm):
+            # measured or read on site against a look at a photo: the measurement stands, the photo is shown as replaced
+            decided[f["id"]] = _settle(f, value, firm, "Measured on site; a photo alone suggested otherwise.",
+                                       tuple(a for a in answers if a not in firm))
         else:
             disputes.append((f, answers))
     verdicts = {}
     if disputes:
         def case(f, answers):
-            rows = [f'  - from {label[a["origin"]]}: {json.dumps(cl.display(f, a["value"]))} (basis {a["basis"]}, confidence '
+            rows = [f'  - from {a.get("label") or label[a["origin"]]}: {json.dumps(cl.display(f, a["value"]))} (basis {a["basis"]}, confidence '
                     f'{a["confidence"]}). Evidence: ' + "; ".join(e.get("quote") or e.get("note") or "" for e in a["evidence"])[:500]
                     + (f' Note: {a["note"]}' if a["note"] else "") for a in answers]
             return cl.describe(f) + "\n" + "\n".join(rows)
@@ -381,13 +422,14 @@ def cross_check(vid: str, run_id: int) -> str:
         if not backed:  # the referee may not invent a value no source supports
             value, backed = best["value"], [best]
         why = str(d.get("why") or "The sources disagree.")[:300]
-        photo_vs_said = f["type"] in cl.CHOICE and len({a["origin"] == "photo" for a in answers}) == 2
+        photo_vs_said = (f["type"] in cl.CHOICE and len({a["origin"] == "photo" for a in answers}) == 2
+                         and any(a["origin"] == "photo" and a["confidence"] >= SURE_PHOTO for a in answers))
         if d.get("verdict") == "resolved" and not photo_vs_said:
             decided[f["id"]] = _settle(f, value, backed, why, tuple(a for a in answers if a not in backed))
-        else:  # a photo against a statement is always shown to a person, with both sides
+        else:  # a confident reading of a photo against what someone said goes to a person, with both sides
             decided[f["id"]] = {**_settle(f, value, answers, why), "status": "conflict",
                                 "alternatives": [{"value": a["value"], "display": cl.display(f, a["value"]),
-                                                  "from": label[a["origin"]], "confidence": a["confidence"]} for a in answers]}
+                                                  "from": a.get("label") or label[a["origin"]], "confidence": a["confidence"]} for a in answers]}
     with visits.edit(vid) as s2:
         for fid, item in decided.items():
             if (s2["items"].get(fid) or {}).get("source") != "human":
@@ -396,7 +438,7 @@ def cross_check(vid: str, run_id: int) -> str:
     return f"{len(disputes)} disagreement(s)"
 
 
-# ------------------------------------------------------------------ step 8 · flags for the planner
+# ------------------------------------------------------------------ step 9 · flags for the planner
 def assess(vid: str, run_id: int) -> str:
     st = visits.load(vid)
     comp = cl.compile_checklist(st["checklist"])
@@ -479,8 +521,6 @@ def run(vid: str, trigger: str = "manual") -> None:
                     info["detail"] = f"{read_photos(vid, run_id)} new"
                 with _step(vid, run_id, "sort", "Sorting photos into slots"):
                     sort_photos(vid)
-                with _step(vid, run_id, "photo_facts", "What the photos say") as info:
-                    info["detail"] = photo_facts(vid, run_id)
 
             def text_branch():
                 with _step(vid, run_id, "speakers", "Who is speaking") as info:
@@ -491,6 +531,8 @@ def run(vid: str, trigger: str = "manual") -> None:
             with ThreadPoolExecutor(max_workers=2) as ex:  # photos and conversation do not depend on each other
                 for job in [ex.submit(photo_branch), ex.submit(text_branch)]:
                     job.result()
+            with _step(vid, run_id, "verify", "Checking every answer against its evidence") as info:
+                info["detail"] = verify(vid, run_id)
             with _step(vid, run_id, "cross", "Cross-checking photos and conversation") as info:
                 info["detail"] = cross_check(vid, run_id)
             finalise(vid)

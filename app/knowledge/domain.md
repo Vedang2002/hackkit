@@ -21,3 +21,32 @@ not facts about any particular home: a flag needs evidence from this visit.
 - **Photo vs. conversation:** homeowners' statements are often rough or wrong. A photo usually beats a spoken
   guess, but a photo can also be misleading or show only part of the picture. A measurement, a document or a
   reading on site beats an estimate. A later correction beats the earlier statement.
+
+## How to recognise things in photos
+
+- **Roof coverings.** Look at the shape of ONE unit and how the units overlap.
+  - *Beaver tail:* small flat tiles with a rounded lower edge, laid like fish scales.
+  - *Flat tile:* flat rectangular tiles with straight edges, smooth surface.
+  - *Pantile:* single S-shaped wave per tile, usually clay (red, orange, glazed).
+  - *Frankfurt pan tile:* concrete tile with a double roll (two shallow waves and a flat channel), laid in straight
+    rows with clearly visible horizontal steps between rows; grey, brown or dark red, often weathered with lichen.
+  - *Corrugated fibre cement sheets:* large continuous wavy panels that run from ridge to eave with NO individual
+    tiles and no horizontal rows of steps, fixed with visible screws or hooks; grey, often on garages, sheds and
+    extensions. Only these are the asbestos suspect. Individual concrete or clay tiles are not, however weathered.
+  - Flat roofs: gravel, bitumen or membrane, no tiles.
+- **Meter cabinet** (door open): a cabinet with the electricity meter(s), fuses or breakers and wiring. Old:
+  wooden or black board, round or square meters with a spinning disc, screw-in porcelain fuses, cloth or loose
+  wiring. Modern: white steel cabinet, DIN rails, rows of breakers, digital meter, free meter slot.
+- **Meter close-up:** the meter itself fills the frame. Display code 1.8.0 = consumption, 2.8.0 = feed-in.
+- **House (service) connection box:** a small, usually grey, closed and sealed box where the thick supply cable
+  enters the building, often low on a basement wall, sometimes with the main fuse rating printed on it. It is not
+  a meter cabinet. If it is open, the main fuses are visible.
+- **Heating:** oil boiler (floor-standing, burner at the front, oil tanks nearby), gas boiler (wall-hung or
+  floor-standing, yellow gas pipe), combi boiler (compact wall unit, no tank), hot water tank (cylinder),
+  instantaneous water heater (small box at a basin or shower), nameplate (a sticker or plate with maker, model,
+  year and kW: only counts if it fills the frame and can be read).
+- **Solar thermal collectors** (dark glazed panels or tubes with pipes at the edge) are not PV modules (grid of
+  cells, thin frame, cables).
+- **Outdoor shots at ground level** next to the house usually document where a heat pump outdoor unit could
+  stand, where a pipe comes through the wall (often a pencil cross or tape mark), or where scaffolding can stand.
+- **Wall penetration:** a marked spot (cross, tape, existing hole) on a wall, inside or outside.

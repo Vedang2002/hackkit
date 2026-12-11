@@ -4,6 +4,8 @@ Nothing here knows a specific checklist: blocks, segments, items, options, slots
 all read from the checklist JSON at runtime (format: checklist.types.ts).
 """
 
+import json
+
 FILLABLE = ("Radio", "Checkbox", "Freetext", "Image")
 CHOICE = ("Radio", "Checkbox")
 
@@ -65,7 +67,7 @@ def describe(f: dict) -> str:
     if f["description"]:
         head += f' — {" ".join(f["description"].split())[:300]}'
     if f["type"] in CHOICE:
-        head += "\n    options: " + "  ".join(f'{o["key"]}) {o["text"]}' for o in f["options"])
+        head += "\n    options: " + " | ".join(json.dumps(o["text"], ensure_ascii=False) for o in f["options"])
     return head
 
 

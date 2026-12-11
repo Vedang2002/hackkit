@@ -58,6 +58,9 @@ Format: `HH:MM — DECIDED / NOT DOING / ASSUMPTION — what — why — who`
 Freeze Sat 21:00 · video Sat 21:25 · `/ship-check` Sat 22:05 · submit Sat 23:00.
 
 ## Log
+20:00 — DECIDED — Models: `gpt-5.4` reads photos, reads the conversation, audits answers and writes flags; `gpt-5.4-mini` only identifies speakers and routes voice input — measured on our Becker test visit: mini-only 39/46 with invented answers and a false asbestos flag (it calls Frankfurt pan tiles "corrugated"); gpt-5.4 46/46 in 29 s, about 185k tokens per visit — Devin
+20:00 — DECIDED — Added an audit step: a second model call checks every proposed answer against its cited evidence; unsupported answers are dropped with the reason, weak ones go to a person — it removed the wrong "competing offer: yes" (the customer only said "I'm getting more offers") — Devin
+20:00 — DECIDED — A photo's reading forces a conflict only when the photo is confident (0.75+); a measurement or document on site beats a photo — Devin
 19:20 — DECIDED — Development and test runs use the small model (`gpt-5-mini` for both MODEL and MODEL_FAST by default) — about 75 in credits; a larger model only if the test visits show the small one failing — Harisankar
 19:20 — DECIDED — What the consultant says by voice changes fields directly (one small call) and is recorded as "Corrected by voice"; anything else is kept as a voice note and read by the normal steps — a correction must feel instant — Devin
 19:20 — DECIDED — A photo that disagrees with a statement on a choice field is always shown as a conflict, even if the model would resolve it — the brief's own example does this, and "a photo can also be misleading" — Devin

@@ -5,7 +5,7 @@ candidate answers with where each comes from and its evidence. Decide.
 
 Reply with one JSON object:
 {"decisions": [{"field": "F07", "verdict": "resolved | conflict",
-                "value": ["2"] for choice fields (option numbers) | "short text" for free text,
+                "value": ["exact option text"] for choice fields | "short text" for free text,
                 "why": "one sentence a consultant can read"}]}
 
 Rules:

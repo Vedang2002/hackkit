@@ -23,16 +23,24 @@ from app import config, llm, pipeline, store, visits  # noqa: E402
 
 config.DRY_RUN = False
 store.init()
-calls = {"photo": 0, "roles": 0, "conversation": 0, "photo_facts": 0, "referee": 0, "flags": 0}
+NL = chr(10)
+calls = {"photo": 0, "roles": 0, "conversation": 0, "photo_ask": 0, "verify": 0, "referee": 0, "flags": 0}
+ASK = [  # which fields each usable photo answers itself (the cat photo is unusable: its answer must be ignored)
+    [{"field": "F16", "value": ["Yes"], "confidence": 0.8, "why": "screw fuses on a wooden board"},
+     {"field": "F03", "value": ["As soon as possible"], "confidence": 0.9, "why": "?"},   # a photo cannot know this: the audit drops it
+     {"field": "F13", "value": ["Thatch"], "confidence": 0.9}],                           # no such option
+    [{"field": "F18", "value": ["Hot water storage tank"], "confidence": 0.8, "why": "tank visible"}],
+    [{"field": "F13", "value": ["Frankfurt pan tile"], "confidence": 0.9, "why": "double-roll concrete tile"}],
+]
 
 PHOTOS = [
     {"subject": "open meter cabinet, old", "slots": [{"slot": "S05", "confidence": 0.9, "why": "open cabinet"}],
      "observations": ["screw-in fuses on a wooden board"], "risks": [{"level": "high", "text": "old cabinet"}],
      "hidden": ["main fuse rating: cover closed"], "usable": True},
     {"subject": "boiler with tank", "slots": [{"slot": "S07", "confidence": 0.8, "why": "heating system"}],
-     "observations": ["hot water tank next to the boiler"], "quality_issues": ["too dark"], "usable": False},
+     "observations": ["hot water tank next to the boiler"], "quality_issues": ["too dark"], "usable": True},
     {"subject": "a cat", "slots": [{"slot": "S99", "confidence": 0.9, "why": "?"}, {"slot": "S02", "confidence": 0.2, "why": "?"}],
-     "observations": ["a cat on a sofa"], "usable": True},
+     "observations": ["a cat on a sofa"], "usable": False},
     {"subject": "roof tile close-up", "slots": [{"slot": "S04", "confidence": 0.9, "why": "tile"}], "observations": ["concrete pan tile"]},
 ]
 TALK = {  # field -> answer, given only when that field is in the group being asked about
@@ -47,9 +55,10 @@ TALK = {  # field -> answer, given only when that field is in the group being as
 
 
 def fake(system, user, images=None, model=None, max_tokens=0, meta=None):
-    if system.startswith("You look at one photo"):
+    if system.startswith("You look at one photo taken"):
         calls["photo"] += 1
-        return PHOTOS[calls["photo"] - 1]
+        n = calls["photo"] - 1
+        return {**PHOTOS[n], "answers": {0: ASK[0], 1: ASK[1], 2: [{"field": "F16", "value": ["No"], "confidence": 0.9}], 3: ASK[2]}[n]}
     if system.startswith("You get a conversation"):
         calls["roles"] += 1
         return {"speakers": {"Speaker 1": {"role": "consultant"}, "Speaker 2": {"role": "homeowner"}, "Speaker 3": {"role": "media"}}}
@@ -57,25 +66,27 @@ def fake(system, user, images=None, model=None, max_tokens=0, meta=None):
         calls["conversation"] += 1
         fields = user.split("Fields to fill from this source:")[1]
         if 'voice note' in user.split("\n")[0]:
-            return {"answers": [{"field": "F13", "value": ["4"], "confidence": 0.9, "evidence": [{"segment": 0, "quote": "Frankfurt pan tile"}]}]
+            return {"answers": [{"field": "F13", "value": ["Frankfurt pan tile"], "confidence": 0.9, "evidence": [{"segment": 0, "quote": "Frankfurt pan tile"}]}]
                     if "F13 " in fields else []}
         return {"answers": [{"field": k, **v} for k, v in TALK.items() if f"{k} " in fields] + ["junk", {"field": "F99"}]}
-    if system.startswith("You fill fields of an installer's site-visit checklist from PHOTOS"):
-        calls["photo_facts"] += 1
-        return {"answers": [{"field": "F16", "value": ["1"], "photos": ["P01"], "confidence": 0.8, "why": "screw fuses"},
-                            {"field": "F18", "value": ["1"], "photos": ["P02"], "confidence": 0.8, "why": "tank visible"},
-                            {"field": "F03", "value": ["1"], "photos": [], "confidence": 0.9},        # no photo cited
-                            {"field": "F13", "value": ["7"], "photos": ["P01"], "confidence": 0.9}]}  # no such option
+    if system.startswith("You look at one photo from a home visit"):
+        calls["photo_ask"] += 1
+        return {"answers": ASK[calls["photo_ask"] - 1]}
+    if system.startswith("You audit proposed answers"):
+        calls["verify"] += 1
+        blocks = [b for b in user.split(NL + NL) if b.startswith("C")]
+        return {"checks": [{"id": b.split()[0], "why": "A photo cannot show when the customer wants the project.",
+                            "verdict": "unsupported" if b.split()[1] == "F03" and "evidence: a photo" in b else "supported"} for b in blocks]}
     if system.startswith("Sources of a home visit disagree"):
         calls["referee"] += 1
-        return {"decisions": [{"field": "F18", "verdict": "resolved", "value": ["1"], "why": "Photo shows a tank; homeowner mentions a heater."}]}
+        return {"decisions": [{"field": "F18", "verdict": "resolved", "value": ["Hot water storage tank"], "why": "Photo shows a tank; homeowner mentions a heater."}]}
     if system.startswith("You review a filled site-visit checklist"):
         calls["flags"] += 1
         return {"flags": [{"level": "low", "text": "Tank is small."}, {"level": "high", "text": "Old meter cabinet: replacement likely.",
                                                                     "photos": ["P01"], "fields": ["F16"]}]}
     if system.startswith("The consultant is on site"):
         if "beaver" in user.split("Fields:")[0]:
-            return {"changes": [{"field": "F13", "value": ["1"]}, {"field": "F02", "value": ["5"]}], "keep_as_note": False}
+            return {"changes": [{"field": "F13", "value": ["Beaver tail"]}, {"field": "F02", "value": ["Perhaps"]}], "keep_as_note": False}
         return {"changes": [], "keep_as_note": False}
     raise AssertionError("unexpected prompt: " + system[:60])
 
@@ -128,7 +139,9 @@ assert [e["segment"] for e in it("F03")["evidence"] if e.get("superseded")] == [
 assert it("F04")["evidence"][0]["segment"] == 0                                         # quote re-anchored to its real line
 assert it("F01")["status"] == "needs_human" and not it("F01")["evidence"]               # quote not in the transcript
 assert it("F31")["status"] == "missing" and it("F31")["evidence"][0]["quote"].startswith("I'll send")  # asked, not answered
-assert it("F13")["status"] == "missing" and it("F13")["value"] is None                  # option 7 / 9 do not exist
+assert it("F13")["status"] == "missing" and it("F13")["value"] is None                  # those options do not exist
+assert st["candidates"]["photo"][pids[0]][A["F03"]]["value"] is None                    # the audit dropped the photo's guess
+assert st["candidates"]["photo"][pids[2]] == {}                                         # answers of an unusable photo are ignored
 assert it("F02")["status"] == "missing"                                                 # never mentioned
 # --- photo vs conversation: always a conflict for the human, whatever the referee says -----------------------
 assert it("F18")["status"] == "conflict" and len(it("F18")["alternatives"]) == 2, it("F18")
@@ -153,7 +166,7 @@ assert st["stage"] == "done", st.get("error")
 assert it("F18")["source"] == "human" and it("F18")["status"] == "filled" and len(it("F18")["value"]) == 2
 assert it("F18")["before"]["status"] == "conflict" and "conflict" not in st["counts"]
 assert it("F22")["value"][S["S08"]] == [pids[2]] and it("F22")["evidence"][-1]["note"] == "Placed by the user"
-assert it("F13")["display"] == "Frankfurt pan tile" and it("F13")["evidence"][0]["type"] == "voice_note"
+assert it("F13")["display"] == "Frankfurt pan tile" and {e["type"] for e in it("F13")["evidence"]} == {"photo", "voice_note"}
 assert it("F14")["status"] == "filled"                                                  # the new tile photo found its slot
 assert calls["photo"] - before["photo"] == 1 and calls["roles"] == before["roles"]      # only the new photo was read
 assert calls["conversation"] - before["conversation"] == len(cl.groups(comp))           # only the voice note was read
