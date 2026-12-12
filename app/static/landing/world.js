@@ -804,6 +804,9 @@ const cards = [...document.querySelectorAll('.sheet')];
 let activeCard, currentLine;
 // Pin captions only when the renderer is available. Otherwise keep the readable scroll layout.
 document.querySelector('.stage').append(document.querySelector('.sheets'));
+// Pinned, the sheets all sit in one spot: show only the first until the loop picks the right one, or a reload shows them stacked.
+cards.forEach((card, i) => { card.hidden = i !== 0; });
+handoff.hidden = true;
 const speechAnchor = new THREE.Vector3();
 function placeDialogue(phone, card) {
   const person = currentLine.who === 'owner' ? owner : consultant;

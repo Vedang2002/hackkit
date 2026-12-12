@@ -5,8 +5,8 @@
              font-weight:100 900; font-display:swap }
 :root {
   --paper:#F5F1E8; --card:#FBF9F4; --ink:#13140F; --volt:#1F5A3D; --on-volt:#F5F1E8; --sage:#8FD6A6; --on-sage:#0F1F18; --forest-night:#0F1F18;
-  --coral:#F2451F; --coral-soft:#FFE4DB; --amber:#B97800; --amber-soft:#FFEFC2;
-  --bg:var(--paper); --fg:var(--ink); --fg2:#686B60; --fg3:#A3A598; --rule:rgba(17,18,15,.14); --rule2:rgba(17,18,15,.07);
+  --coral:#C2330D; --coral-soft:#FFE4DB; --amber:#8F5D00; --amber-soft:#FFEFC2;
+  --bg:var(--paper); --fg:var(--ink); --fg2:#5F6257; --fg3:#6B6E62; --rule:rgba(17,18,15,.14); --rule2:rgba(17,18,15,.07);
   --ui:"Geist","Segoe UI",system-ui,sans-serif; --mono:ui-monospace,"Cascadia Code","SF Mono",Consolas,monospace;
   --serif:"Iowan Old Style","Palatino Linotype","Book Antiqua",Georgia,serif;
   --pad:clamp(18px,3.2vw,44px); --top:56px; --ease:cubic-bezier(.2,.7,.2,1);
@@ -363,7 +363,7 @@ textarea:focus, .inp:focus { outline:none; box-shadow:inset 0 0 0 1.5px var(--fg
 dialog { border:0; border-radius:20px; padding:0; max-width:min(980px,94vw); width:100%; background:var(--card); color:var(--ink); box-shadow:0 40px 100px -20px rgba(17,18,15,.6) }
 dialog::backdrop { background:rgba(17,18,15,.55); backdrop-filter:blur(3px) }
 #typed, #msg { max-width:min(560px,94vw) }
-.dlg { padding:22px 24px; --bg:var(--paper); --fg:var(--ink); --fg2:#686B60; --rule:rgba(17,18,15,.14) } .dlg textarea { margin-top:10px }
+.dlg { padding:22px 24px; --bg:var(--paper); --fg:var(--ink); --fg2:#5F6257; --rule:rgba(17,18,15,.14) } .dlg textarea { margin-top:10px }
 .dlg-row { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; flex-wrap:wrap; align-items:center }
 .lb { display:grid; grid-template-columns:minmax(0,1.5fr) minmax(0,1fr); gap:24px; align-items:start }
 .lbside { max-height:calc(100dvh - 120px); overflow:auto; padding-right:4px }
