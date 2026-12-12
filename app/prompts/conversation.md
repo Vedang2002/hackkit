@@ -51,3 +51,5 @@ Rules:
 - A field may be answered from a plain statement that implies it, even if nobody asked the question: "when we
   bought the place", "we built it in ninety-four and have lived here since" = the customer owns the home and
   lives in it. Mark such answers with basis "inferred".
+- Each field belongs to a part of the checklist (the text before " / "), e.g. one system. The same question can
+  appear in several parts. A statement about one system answers only the fields in that system's part.

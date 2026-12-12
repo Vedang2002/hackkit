@@ -125,8 +125,18 @@ def summarise(rows: list) -> dict:
             "at": time.strftime("%Y-%m-%d %H:%M")}
 
 
+LEDGER = ROOT / "var" / "lab-spend.json"  # test runs use a throwaway database, so their spend is kept here
+
+
+def _ledger() -> dict:
+    return json.loads(LEDGER.read_text(encoding="utf-8")) if LEDGER.exists() else {}
+
+
 def main(args: list[str]) -> None:
     store.init()
+    today, cap = time.strftime("%Y-%m-%d"), float(os.getenv("LAB_DAILY_USD_CAP", "5"))
+    if _ledger().get(today, 0) >= cap:
+        sys.exit(f"Today's test-lab spend reached ${cap:.2f} (LAB_DAILY_USD_CAP). Not running.")
     raw = json.loads(CHECKLIST_FILE.read_text(encoding="utf-8"))
     cl = Checklist.load(CHECKLIST_FILE)
     if args == ["synth"]:
@@ -143,7 +153,11 @@ def main(args: list[str]) -> None:
             print(r["visit"], r.get("error") or f'{r["accuracy"]:.1%} invented {r["invented"]} {r["seconds"]}s', flush=True)
     llm.flush()
     out = summarise(rows)
-    out["usd_avg"] = round(llm.cost(llm.spent(), before)["usd"] / max(1, len(out["visits"])), 3)
+    usd = llm.cost(llm.spent(), before)["usd"]
+    out["usd_avg"] = round(usd / max(1, len(out["visits"])), 3)
+    led = _ledger(); led[today] = round(led.get(today, 0) + usd, 3)
+    LEDGER.parent.mkdir(parents=True, exist_ok=True); LEDGER.write_text(json.dumps(led), encoding="utf-8")
+    print(f"spent ${usd:.2f} on this run, ${led[today]:.2f} today (cap ${cap:.2f})")
     RESULTS.mkdir(parents=True, exist_ok=True)
     (RESULTS / f"lab-{label}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False), encoding="utf-8")
     if label == "synth":

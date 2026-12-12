@@ -65,6 +65,6 @@ PIPELINE_WORKERS = int(os.getenv("PIPELINE_WORKERS", "16"))  # model calls in pa
 # model reads the conversation as well as the larger ones; photos, the audit and the flags get the mid-size model.
 MODEL_VISION = os.getenv("MODEL_VISION") or MODEL  # reads each photo
 MODEL_AUDIT = os.getenv("MODEL_AUDIT") or MODEL  # the sceptical second look at every answer: a different model than the reader
-MODEL_READ = os.getenv("MODEL_READ") or (MODEL_FAST if PROVIDER == "openai" else MODEL)  # reads the conversation, notes, messages
+MODEL_READ = os.getenv("MODEL_READ") or MODEL  # reads the conversation, notes, messages. The fast model scored ~4 points lower on Reonic's transcripts (scripts/lab_run.py)
 MODEL_JUDGE = os.getenv("MODEL_JUDGE") or MODEL  # settles disagreements between sources and writes the flags
 MODEL_VOICE = os.getenv("MODEL_VOICE") or MODEL  # turns what the consultant says into field changes: these count as human answers

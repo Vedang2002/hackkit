@@ -705,6 +705,15 @@ def finalise(vid: str) -> None:
             why = ", ".join(dict.fromkeys(i for p in bad for i in p["analysis"]["issues"])) or "not recognisable"
             flags.append({"level": "low", "kind": "quality", "text": f"{len(bad)} photo(s) are hard to use ({why}). Retake if possible.",
                           "photos": [p["id"] for p in bad], "fields": []})
+        # usable photos that still cannot be read well (glare on a display, blur): retake before leaving, not later
+        weak = [p for p in (st["photos"][i] for i in st["photo_order"]) if p["analysis"] and p["analysis"]["usable"]
+                and not p.get("duplicate_of") and any(w in i.lower() for i in p["analysis"]["issues"]
+                                                      for k in ("reflection", "sharpness") for w in QUALITY[k])]
+        if weak:
+            flags.append({"level": "low", "kind": "quality",
+                          "text": "Retake before you leave: " + "; ".join(
+                              f'{p["analysis"].get("subject") or p["alias"]} ({", ".join(p["analysis"]["issues"])})' for p in weak[:4]) + ".",
+                          "photos": [p["id"] for p in weak], "fields": []})
         st["hidden"], st["gaps"], st["counts"] = sorted(hidden), gaps, dict(counts)
         st["flags"] = sorted(flags, key=lambda x: LEVELS.get(x["level"], 3))
 

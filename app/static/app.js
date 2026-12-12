@@ -20,7 +20,7 @@ const STEPS = [["photos", "Reading the photos"], ["speakers", "Working out who i
                ["cross", "Cross-checking photos and conversation"], ["flags", "Looking for risks"]];
 const SIM = {photos: [0, 5.2], speakers: [0, .9], read: [.9, 4.4], sort: [5.2, 5.7], verify: [5.7, 7.9], cross: [7.9, 8.9], flags: [8.9, 10.2]}, END = 10.2;
 
-let R = {scene: "home", q: {}}, V = null, LIST = [], EVAL = null, poll = 0, stale = false, uploading = 0, replay = null, flashId = null, fresh = false, lastKey = "";
+let R = {scene: "home", q: {}}, V = null, LIST = [], EVAL = null, LAB = null, poll = 0, stale = false, uploading = 0, replay = null, flashId = null, fresh = false, lastKey = "";
 const skipped = new Set();
 const wide = () => matchMedia("(min-width:861px)").matches;
 const pad = n => String(n).padStart(2, "0");
@@ -68,7 +68,7 @@ async function route() {
   if (R.vid !== prev.vid) { V = null; skipped.clear(); clearTimeout(poll); document.body.classList.remove("running"); }
   try {
     if (R.scene === "home") LIST = await api("/api/visits");
-    if (R.scene === "proof") EVAL = await api("/api/eval");
+    if (R.scene === "proof") [EVAL, LAB] = await Promise.all([api("/api/eval"), api("/api/lab").catch(() => null)]);
     if (R.vid && !V) return await load(true);
   } catch (e) { say("The server did not answer", e.message, true); }
   render();
@@ -529,9 +529,25 @@ SCENES.handover = () => {
 /* ---------- proof: our own test visits ---------- */
 SCENES.proof = () => {
   const ev = EVAL || [], all = ev.flatMap(v => v.rows), ok = all.filter(r => r.result === "match").length;
+  const lab = LAB || {}, sy = lab.synth, rx = lab.reonic, pct = x => x == null ? "–" : `${Math.round(x * 1000) / 10}%`;
+  const caught = o => Object.values(o || {}).reduce((t, [a, n]) => [t[0] + a, t[1] + n], [0, 0]);
+  const TRAP = {asbestos_roof: "Asbestos in an old roof", old_meter_cabinet: "An outdated meter cabinet", hidden_main_fuse: "Main fuse behind a closed cover",
+    photo_contradicts_talk: "A photo that contradicts the talk", other_property: "Talk about a different house", homeowner_corrected: "The homeowner corrects themselves",
+    guess_then_measured: "A guess, measured later", lookalike_number: "Two numbers that look alike", glare_unreadable: "A photo too blurry or glary to read",
+    suggestion_not_fact: "A suggestion, not a fact", never_discussed: "Something nobody mentioned", late_change: "A change of mind at the end"};
+  const labHtml = sy || rx ? `<div class="tv"><div><p class="big">${pct(sy && sy.accuracy)}<small> right</small></p>
+      <p class="mono" style="margin-top:10px">${sy ? `${sy.n} generated visits · ${sy.invented} invented answers` : ""}</p>
+      ${sy && sy.held_out && sy.held_out.n ? `<p class="mono">${pct(sy.held_out.accuracy)} on the ${sy.held_out.n} visits we never tuned on</p>` : ""}
+      ${rx ? `<p class="mono">${pct(rx.accuracy)} on Reonic's ${rx.n} transcripts · ${rx.invented} invented</p>` : ""}
+      ${sy ? `<p class="mono">${sy.seconds_avg}s · $${sy.usd_avg} per visit</p>` : ""}</div>
+    <div><h3>Every field, scored against answers fixed in advance</h3><p class="about">Generated visits: a house and its true checklist come first, then a 30-minute conversation and photos with planted traps. Reonic's three transcripts: answer keys we wrote line by line. A wrong guess counts against us more than an honest "still open".</p>
+      ${sy ? `<div class="tr h"><span>caught</span><span>planted trap</span><span></span><span></span></div>` + Object.entries(sy.by_trap || {}).sort((a, b) => (a[1][0] / a[1][1]) - (b[1][0] / b[1][1])).map(([k, [a, n]]) =>
+        `<div class="tr"><span class="r ${a === n ? "match" : "missed"}">${a}/${n}</span><span>${esc(TRAP[k] || k.replace(/_/g, " "))}</span><span></span><span></span></div>`).join("")
+        + `<p class="mono" style="margin-top:10px">${caught(sy.by_trap)[0]} of ${caught(sy.by_trap)[1]} traps caught · scripts/lab_run.py</p>` : ""}</div></div>` : "";
   return `<section class="scene proof"><div class="head"><p class="eyebrow">(how we know it works)</p>
-      <h2>${ev.length ? `${ok} of ${all.length} expected results on <em>our own test visits.</em>` : `No test visits have been run yet.`}</h2>
+      <h2>${ev.length ? `${ok} of ${all.length} expected results on <em>our own test visits.</em>` : sy ? `${caught(sy.by_trap)[0]} of ${caught(sy.by_trap)[1]} planted traps caught <em>on ${sy.n} test visits.</em>` : `No test visits have been run yet.`}</h2>
       <p class="lede">There is no real data to test on, so we built complete visits where we decided the right answers first, traps included. Each row is one answer we expected. Misses are shown, not hidden.</p></div>
+    ${labHtml}
     ${ev.map(v => { const bad = v.rows.filter(r => r.result !== "match"), t = v.tally;
       return `<div class="tv"><div><p class="big">${t.match}<small> / ${v.rows.length}</small></p><p class="mono" style="margin-top:10px">${v.seconds}s · ${Math.round(v.tokens / 1000)}k tokens · ${esc(v.model)}</p>
           <p class="mono">${t.wrong} wrong · ${t.missed} missed · ${t.invented} invented</p><a class="link" style="display:inline-block;margin-top:12px" href="#/v/${v.visit_id}/review">Open this visit</a></div>
