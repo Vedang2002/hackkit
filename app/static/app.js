@@ -537,6 +537,13 @@ SCENES.proof = () => {
       ${sy ? `<div class="tr h lab"><span>caught</span><span>planted trap</span></div>` + Object.entries(sy.by_trap || {}).sort((a, b) => (a[1][0] / a[1][1]) - (b[1][0] / b[1][1])).map(([k, [a, n]]) =>
         `<div class="tr lab"><span class="r ${a === n ? "match" : "missed"}">${a}/${n}</span><span>${esc(TRAP[k] || k.replace(/_/g, " "))}</span></div>`).join("")
         + `<p class="mono" style="margin-top:10px">${caught(sy.by_trap)[0]} of ${caught(sy.by_trap)[1]} traps caught · scripts/lab_run.py</p>` : ""}</div></div>` : "";
+  const weak = {};  // where it still fails: every wrong field of both test sets, grouped by checklist item
+  [sy, rx].filter(Boolean).forEach(set => (set.misses || []).forEach(m => { const w = weak[m.title] = weak[m.title] || {n: 0, missed: 0, invented: 0, wrong: 0}; w.n++; w[m.outcome] = (w[m.outcome] || 0) + 1; }));
+  const top = Object.entries(weak).sort((a, b) => b[1].n - a[1].n).slice(0, 4), runs = (sy ? sy.n : 0) + (rx ? rx.n : 0);
+  const kind = w => [w.missed && `${w.missed} left open`, w.invented && `${w.invented} invented`, w.wrong && `${w.wrong} wrong`].filter(Boolean).join(" · ");
+  const fails = top.length ? `<div class="pfail"><p class="eyebrow">(where it still fails)</p>
+      ${top.map(([t, w]) => `<div class="pf"><b>${w.n}×</b><span>${esc(t)}<small>${kind(w)}</small></span></div>`).join("")}
+      <p class="mono" style="margin-top:8px">misses across all ${runs} test visits, most frequent first</p></div>` : "";
   const vis = sy && sy.visits ? sy.visits.slice().sort((a, b) => a.visit.localeCompare(b.visit)) : [];
   const avg = vis.length ? vis.reduce((t, v) => t + v.accuracy, 0) / vis.length : null;
   const chart = vis.length ? `<aside class="pchart"><p class="eyebrow">(accuracy per test visit · scale 80–100%)</p>
@@ -545,7 +552,7 @@ SCENES.proof = () => {
   return `<section class="scene proof"><div class="pmain"><div class="head"><p class="eyebrow">(how we know it works)</p>
       <h2>${ev.length ? `${ok} of ${all.length} expected results on <em>our own test visits.</em>` : sy ? `${caught(sy.by_trap)[0]} of ${caught(sy.by_trap)[1]} planted traps caught <em>on ${sy.n} test visits.</em>` : `No test visits have been run yet.`}</h2>
       <p class="lede">There is no real data to test on, so we built complete visits where we decided the right answers first, traps included. Each row is one answer we expected. Misses are shown, not hidden.</p></div>
-    ${labHtml}
+    ${fails}${labHtml}
     ${ev.map(v => { const bad = v.rows.filter(r => r.result !== "match"), t = v.tally;
       return `<div class="tv"><div><p class="big">${t.match}<small> / ${v.rows.length}</small></p><p class="mono" style="margin-top:10px">${v.seconds}s · ${Math.round(v.tokens / 1000)}k tokens · ${esc(v.model)}</p>
           <p class="mono">${t.wrong} wrong · ${t.missed} missed · ${t.invented} invented</p><a class="link" style="display:inline-block;margin-top:12px" href="#/v/${v.visit_id}/review">Open this visit</a></div>

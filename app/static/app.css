@@ -352,10 +352,10 @@ textarea:focus, .inp:focus { outline:none; box-shadow:inset 0 0 0 1.5px var(--fg
 /* ---- proof ---- */
 /* three columns on a wide screen, so the whole proof fits without scrolling: the claim, the traps, the chart */
 .proof { padding:clamp(24px,4vh,48px) var(--pad) 40px; max-width:1760px; margin:0 auto; display:grid;
-         grid-template-columns:minmax(0,1fr) minmax(0,1.05fr) 340px; grid-template-areas:"head table chart" "stats table chart";
+         grid-template-columns:minmax(0,1fr) minmax(0,1.05fr) 340px; grid-template-areas:"head table chart" "fails table chart" "stats table chart";
          column-gap:clamp(32px,3.5vw,64px); row-gap:clamp(20px,3vh,36px); align-items:start; align-content:start }
 .pmain, .proof .labv { display:contents }
-.proof .head { grid-area:head } .proof .pstats { grid-area:stats; border-top:1.5px solid var(--fg); padding-top:22px }
+.proof .head { grid-area:head } .proof .pfail { grid-area:fails; align-self:start } .proof .pstats { grid-area:stats; border-top:1.5px solid var(--fg); padding-top:22px }
 .proof .labv > div:last-child { grid-area:table } .proof .pchart { grid-area:chart }
 .proof .tv:not(.labv) { grid-column:1 / -1 }
 .proof .labv .tr { padding:6px 0 }
@@ -366,8 +366,8 @@ textarea:focus, .inp:focus { outline:none; box-shadow:inset 0 0 0 1.5px var(--fg
 .pb.held i { background:var(--volt) }
 .pb span { font:500 10.5px var(--mono); color:var(--fg3) }
 .pkey { margin-top:12px; font-size:11.5px; line-height:1.6 } .pkey .k { display:inline-block; width:9px; height:9px; border-radius:2px; background:#A9C4B4; margin:0 5px 0 0; vertical-align:-1px } .pkey .k.held { background:var(--volt) }
-@media (max-width:1100px) { .proof { grid-template-columns:minmax(0,1fr) 300px; grid-template-areas:"head chart" "stats chart" "table table" } }
-@media (max-width:860px) { .proof { grid-template-columns:minmax(0,1fr); grid-template-areas:"chart" "head" "stats" "table"; row-gap:28px } .pchart { position:static } }
+@media (max-width:1100px) { .proof { grid-template-columns:minmax(0,1fr) 300px; grid-template-areas:"head chart" "fails chart" "stats chart" "table table" } }
+@media (max-width:860px) { .proof { grid-template-columns:minmax(0,1fr); grid-template-areas:"chart" "head" "stats" "fails" "table"; row-gap:28px } .pchart { position:static } }
 .proof .head { display:block; margin-bottom:0 } .proof h2 { margin-top:10px; max-width:20ch; text-wrap:balance } .proof .lede { margin-top:14px }
 .tv { display:grid; grid-template-columns:230px 1fr; gap:30px; padding:24px 0; border-top:1.5px solid var(--fg) }
 .tv .about { font-size:14.5px; color:var(--fg2); margin:6px 0 14px; max-width:70ch }
@@ -436,4 +436,13 @@ body.nomotion *, body.nomotion *::before, body.nomotion *::after { animation:non
   .proof .labv h3 { font-size:22px } .proof .tv .about { font-size:15.5px }
   .proof .pstats .mono { font-size:13.5px; line-height:1.6 } .proof .lede { font-size:20px }
   .pbars { height:340px } .pb span { font-size:12px } .pkey { font-size:13px } .pchart .eyebrow { font-size:13px }
+}
+
+.pfail { margin-top:4px }
+.pf { display:grid; grid-template-columns:38px 1fr; gap:8px; padding:7px 0; border-bottom:1px solid var(--rule); font-size:14px; line-height:1.3 }
+.pf b { font-family:var(--mono, monospace); font-size:12.5px; color:var(--coral, #C2330D); font-weight:500; padding-top:2px }
+.pf small { display:block; color:var(--fg2); font-size:12.5px; margin-top:2px }
+@media (min-width:1101px) and (max-width:1700px) {
+  .proof { grid-template-areas:"head table chart" "stats table fails" }
+  .proof .pfail { margin-top:0 } .proof .pchart { align-self:start } .proof .pbars { height:260px }
 }
