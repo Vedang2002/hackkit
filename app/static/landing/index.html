@@ -7,6 +7,7 @@
   <meta name="description" content="A copilot for solar and heat pump site visits. It fills the installer checklist with evidence and tells the consultant what is still missing before they leave.">
   <link rel="stylesheet" href="/static/landing/vendor/fonts/archivo.css">
   <link rel="stylesheet" href="/static/landing/world.css">
+  <script>/* a reload starts the story from the top; a fresh link to a section still lands there */ (() => { if ("scrollRestoration" in history) history.scrollRestoration = "manual"; const reload = (performance.getEntriesByType("navigation")[0] || {}).type === "reload"; if (reload && location.hash) history.replaceState(null, "", location.pathname); if (reload || !location.hash) addEventListener("load", () => scrollTo(0, 0)); })();</script>
   <script type="importmap">
     { "imports": {
       "three": "/static/landing/vendor/three/build/three.module.js",
