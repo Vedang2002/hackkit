@@ -36,7 +36,10 @@ DROP_AGENT_ROLE = os.getenv("DROP_AGENT_ROLE", "general")
 
 MAX_AGENT_STEPS = int(os.getenv("MAX_AGENT_STEPS", "15"))
 DAILY_TOKEN_CAP = int(os.getenv("DAILY_TOKEN_CAP", "3000000"))
-DAILY_USD_CAP = float(os.getenv("DAILY_USD_CAP", "10"))  # stops model calls once today's spend (at list prices) reaches this
+DAILY_USD_CAP = float(os.getenv("DAILY_USD_CAP", "100"))  # stops model calls once today's spend (at list prices) reaches this
+# Spend in the last 60 minutes, across every process of this app (server, test lab, scripts). Model calls stop at it.
+HOURLY_USD_CAP = float(os.getenv("HOURLY_USD_CAP", "10"))
+SPEND_LOG = ROOT / "var" / "spend.log"  # one line per model call: unix time, USD (list prices)
 
 # Outgoing mail for approved actions. Unset = actions are logged, not sent.
 SMTP_HOST = os.getenv("SMTP_HOST", "")

@@ -98,7 +98,37 @@ class BudgetExceeded(RuntimeError):
     pass
 
 
+def spent_last_hour() -> float:
+    """USD spent in the last 60 minutes by any process of this app (var/spend.log)."""
+    import time
+    try:
+        lines = config.SPEND_LOG.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return 0.0
+    cut, total = time.time() - 3600, 0.0
+    for line in lines[-20000:]:
+        try:
+            t, usd = line.split()
+            if float(t) >= cut:
+                total += float(usd)
+        except ValueError:
+            continue
+    return total
+
+
+def _log_spend(usd: float) -> None:
+    import time
+    if usd <= 0:
+        return
+    config.SPEND_LOG.parent.mkdir(parents=True, exist_ok=True)
+    with _spent_lock, open(config.SPEND_LOG, "a", encoding="utf-8") as f:
+        f.write(f"{time.time():.0f} {usd:.6f}\n")
+
+
 def _check_budget() -> None:
+    if spent_last_hour() >= config.HOURLY_USD_CAP:
+        raise BudgetExceeded(f"The last hour's spend reached ${config.HOURLY_USD_CAP:.2f} (HOURLY_USD_CAP in .env). "
+                             "Wait a few minutes and try again.")
     u = store.usage_today()
     if u["input_tokens"] + u["output_tokens"] >= config.DAILY_TOKEN_CAP:
         raise BudgetExceeded("Today's token limit is used up. Raise DAILY_TOKEN_CAP in .env and restart the app, or wait until tomorrow.")
@@ -272,6 +302,7 @@ def _spend(model: str, tin: int, cached: int, tout: int, reasoning: int) -> None
         s = SPENT.setdefault(model, {"calls": 0, "input": 0, "cached": 0, "output": 0, "reasoning": 0})
         for k, v in (("calls", 1), ("input", tin), ("cached", cached), ("output", tout), ("reasoning", reasoning)):
             s[k] += v or 0
+    _log_spend(price(model, tin, cached, tout))
 
 
 def spent() -> dict:
@@ -388,6 +419,7 @@ def schema_call(name: str, system: str, user: str | list, schema: dict, model: s
         kwargs["name"] = name
     r = _create(kwargs)
     a, b = r.usage.prompt_tokens or 0, r.usage.completion_tokens or 0
+    _spend(model, a, 0, b, 0)
     store.add_usage(a, b, price(model, a, 0, b))
     return json.loads(r.choices[0].message.content)
 

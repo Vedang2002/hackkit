@@ -134,9 +134,9 @@ def _ledger() -> dict:
 
 def main(args: list[str]) -> None:
     store.init()
-    today, cap = time.strftime("%Y-%m-%d"), float(os.getenv("LAB_DAILY_USD_CAP", "5"))
-    if _ledger().get(today, 0) >= cap:
-        sys.exit(f"Today's test-lab spend reached ${cap:.2f} (LAB_DAILY_USD_CAP). Not running.")
+    today = time.strftime("%Y-%m-%d")
+    if llm.spent_last_hour() >= config.HOURLY_USD_CAP:  # every model call checks this too
+        sys.exit(f"The last hour's spend reached ${config.HOURLY_USD_CAP:.2f} (HOURLY_USD_CAP). Not running.")
     raw = json.loads(CHECKLIST_FILE.read_text(encoding="utf-8"))
     cl = Checklist.load(CHECKLIST_FILE)
     if args == ["synth"]:
@@ -157,7 +157,8 @@ def main(args: list[str]) -> None:
     out["usd_avg"] = round(usd / max(1, len(out["visits"])), 3)
     led = _ledger(); led[today] = round(led.get(today, 0) + usd, 3)
     LEDGER.parent.mkdir(parents=True, exist_ok=True); LEDGER.write_text(json.dumps(led), encoding="utf-8")
-    print(f"spent ${usd:.2f} on this run, ${led[today]:.2f} today (cap ${cap:.2f})")
+    print(f"spent ${usd:.2f} on this run, ${led[today]:.2f} on tests today, ${llm.spent_last_hour():.2f} in the last hour "
+          f"(cap ${config.HOURLY_USD_CAP:.2f}/h)")
     RESULTS.mkdir(parents=True, exist_ok=True)
     (RESULTS / f"lab-{label}.json").write_text(json.dumps(out, indent=1, ensure_ascii=False), encoding="utf-8")
     if label == "synth":
