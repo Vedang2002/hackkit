@@ -98,15 +98,15 @@ class BudgetExceeded(RuntimeError):
     pass
 
 
-def spent_last_hour() -> float:
-    """USD spent in the last 60 minutes by any process of this app (var/spend.log)."""
+def spent_last_hour(seconds: int = 3600) -> float:
+    """USD spent in the last `seconds` by any process of this app (var/spend.log)."""
     import time
     try:
         lines = config.SPEND_LOG.read_text(encoding="utf-8").splitlines()
     except FileNotFoundError:
         return 0.0
-    cut, total = time.time() - 3600, 0.0
-    for line in lines[-20000:]:
+    cut, total = time.time() - seconds, 0.0
+    for line in lines[-200000:]:
         try:
             t, usd = line.split()
             if float(t) >= cut:
@@ -129,6 +129,9 @@ def _check_budget() -> None:
     if spent_last_hour() >= config.HOURLY_USD_CAP:
         raise BudgetExceeded(f"The last hour's spend reached ${config.HOURLY_USD_CAP:.2f} (HOURLY_USD_CAP in .env). "
                              "Wait a few minutes and try again.")
+    if spent_last_hour(86400) >= config.DAILY_USD_CAP:
+        raise BudgetExceeded(f"The last 24 hours' spend reached ${config.DAILY_USD_CAP:.2f} (DAILY_USD_CAP in .env). "
+                             "Raise it in .env and restart the app to continue.")
     u = store.usage_today()
     if u["input_tokens"] + u["output_tokens"] >= config.DAILY_TOKEN_CAP:
         raise BudgetExceeded("Today's token limit is used up. Raise DAILY_TOKEN_CAP in .env and restart the app, or wait until tomorrow.")

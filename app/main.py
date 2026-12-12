@@ -191,7 +191,7 @@ def lab_summary():
     for name in ("synth", "reonic"):
         d = _lab(name)
         if d:
-            out[name] = {k: d.get(k) for k in ("accuracy", "invented", "held_out", "by_trap", "by_trap_strict",
+            out[name] = {k: d.get(k) for k in ("accuracy", "invented", "held_out", "by_trap", "by_trap_strict", "trap_names",
                                                "seconds_avg", "usd_avg", "models", "at")}
             out[name]["n"] = len(d.get("visits", []))
             out[name]["misses"] = [{"visit": v["visit"], **m} for v in d.get("visits", []) for m in v.get("misses", [])][:60]

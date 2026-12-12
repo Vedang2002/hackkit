@@ -32,6 +32,14 @@ RESULTS = LAB / "results"
 CHECKLIST_FILE = ROOT / "checklists" / "reonic_example.en.json"
 HELD_OUT_FROM = 13  # synth-013 .. synth-020: generated after the last prompt change, never tuned on
 PHOTO_TRAPS = {"hidden_main_fuse", "old_meter_cabinet", "asbestos_roof", "glare_unreadable"}
+# The trap catalogue of scripts/synth.py, in plain words for the pages that show the results.
+TRAP_NAMES = {
+    "asbestos_roof": "Asbestos in an old roof", "old_meter_cabinet": "An outdated meter cabinet",
+    "hidden_main_fuse": "Main fuse behind a closed cover", "photo_contradicts_talk": "A photo that contradicts the talk",
+    "other_property": "Talk about a different house", "homeowner_corrected": "The homeowner corrects themselves",
+    "guess_then_measured": "A guess, measured later", "lookalike_number": "Two numbers that look alike",
+    "glare_unreadable": "A photo too blurry or glary to read", "suggestion_not_fact": "A suggestion, not a fact",
+    "never_discussed": "Something nobody mentioned", "late_change": "A change of mind at the end"}
 TRAP_WORDS = {"hidden_main_fuse": ["fuse"], "old_meter_cabinet": ["screw", "wooden", "old meter", "cabinet"],
               "asbestos_roof": ["asbestos", "fibre", "fiber"],
               "glare_unreadable": ["glare", "reflection", "unreadable", "blur", "not readable", "retake"]}
@@ -120,7 +128,7 @@ def summarise(rows: list) -> dict:
             "errors": [r for r in rows if "error" in r],
             "accuracy": avg(ok), "invented": sum(r["invented"] for r in ok),
             "held_out": {"n": len(held), "accuracy": avg(held), "invented": sum(r["invented"] for r in held)},
-            "by_trap": by, "by_trap_strict": strict,
+            "by_trap": by, "by_trap_strict": strict, "trap_names": {k: TRAP_NAMES.get(k, k.replace("_", " ")) for k in by},
             "seconds_avg": round(sum(r["seconds"] for r in ok) / len(ok), 1) if ok else None,
             "at": time.strftime("%Y-%m-%d %H:%M")}
 

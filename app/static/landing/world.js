@@ -882,12 +882,6 @@ new IntersectionObserver(([e]) => {
 document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()));
 
 // ---------- How we know it works: the practice visits with hidden traps ----------
-const TRAP_WORDS = {
-  asbestos_roof: 'Asbestos in an old roof', old_meter_cabinet: 'An outdated meter cabinet', hidden_main_fuse: 'Main fuse behind a closed cover',
-  photo_contradicts_talk: 'A photo that contradicts the talk', other_property: 'Talk about a different house', homeowner_corrected: 'The homeowner corrects themselves',
-  guess_then_measured: 'A guess, measured later', lookalike_number: 'Two numbers that look alike', glare_unreadable: 'A photo too blurry to read',
-  suggestion_not_fact: 'A suggestion, not a fact', never_discussed: 'Something nobody mentioned', late_change: 'A change of mind at the end',
-};
 async function loadContent() {
   try {
     const r = await fetch('/api/lab/synth');
@@ -898,7 +892,7 @@ async function loadContent() {
     const fields = d.visits.reduce((t, v) => t + Object.values(v.counts).reduce((a, b) => a + b, 0), 0);
     document.getElementById('grade-h').textContent = `Test results · ${visits} simulated visits`;
     document.getElementById('grade-text').textContent = `${hit} of ${n} planted issues caught.`;
-    document.getElementById('traps').innerHTML = kinds.map(x => `<li class="${x.hit === x.n ? 'ok' : 'miss'}"><span>${esc(TRAP_WORDS[x.k] || x.k.replace(/_/g, ' '))}</span><b>${x.hit} of ${x.n}</b></li>`).join('');
+    document.getElementById('traps').innerHTML = kinds.map(x => `<li class="${x.hit === x.n ? 'ok' : 'miss'}"><span>${esc((d.trap_names || {})[x.k] || x.k.replace(/_/g, ' '))}</span><b>${x.hit} of ${x.n}</b></li>`).join('');
     document.getElementById('grade-note').textContent = `${fields} fields · ${Math.round(d.accuracy * 100)}% correct · ${d.invented} unsupported answers`;
     document.getElementById('results').hidden = false;
   } catch { /* Omit optional results when no scores are available. */ }

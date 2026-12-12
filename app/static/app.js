@@ -531,10 +531,7 @@ SCENES.proof = () => {
   const ev = EVAL || [], all = ev.flatMap(v => v.rows), ok = all.filter(r => r.result === "match").length;
   const lab = LAB || {}, sy = lab.synth, rx = lab.reonic, pct = x => x == null ? "–" : `${Math.round(x * 1000) / 10}%`;
   const caught = o => Object.values(o || {}).reduce((t, [a, n]) => [t[0] + a, t[1] + n], [0, 0]);
-  const TRAP = {asbestos_roof: "Asbestos in an old roof", old_meter_cabinet: "An outdated meter cabinet", hidden_main_fuse: "Main fuse behind a closed cover",
-    photo_contradicts_talk: "A photo that contradicts the talk", other_property: "Talk about a different house", homeowner_corrected: "The homeowner corrects themselves",
-    guess_then_measured: "A guess, measured later", lookalike_number: "Two numbers that look alike", glare_unreadable: "A photo too blurry or glary to read",
-    suggestion_not_fact: "A suggestion, not a fact", never_discussed: "Something nobody mentioned", late_change: "A change of mind at the end"};
+  const TRAP = (sy && sy.trap_names) || {};
   const labHtml = sy || rx ? `<div class="tv"><div><p class="big">${pct(sy && sy.accuracy)}<small> right</small></p>
       <p class="mono" style="margin-top:10px">${sy ? `${sy.n} generated visits · ${sy.invented} invented answers` : ""}</p>
       ${sy && sy.held_out && sy.held_out.n ? `<p class="mono">${pct(sy.held_out.accuracy)} on the ${sy.held_out.n} visits we never tuned on</p>` : ""}
