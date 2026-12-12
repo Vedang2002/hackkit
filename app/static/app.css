@@ -427,3 +427,13 @@ dialog::backdrop { background:rgba(17,18,15,.55); backdrop-filter:blur(3px) }
 }
 body.nomotion *, body.nomotion *::before, body.nomotion *::after { animation:none !important; transition:none !important }
 @media (prefers-reduced-motion:reduce) { *, *::before, *::after { animation-duration:.01ms !important; transition-duration:.01ms !important } }
+
+/* visits dialog: a way back */
+.dlg-head { display:flex; align-items:center; justify-content:space-between } .dlg-head .x { font-size:22px; line-height:1; padding:2px 8px; color:var(--fg2); border-radius:8px } .dlg-head .x:hover { color:var(--fg); background:rgba(17,18,15,.06) }
+/* proof page: use the height of a big screen */
+@media (min-width:1101px) and (min-height:820px) {
+  .proof .labv .tr { font-size:15.5px; padding:9px 0 } .proof .labv .tr .r { font-size:13px } .proof .labv .tr.h { font-size:12.5px }
+  .proof .labv h3 { font-size:22px } .proof .tv .about { font-size:15.5px }
+  .proof .pstats .mono { font-size:13.5px; line-height:1.6 } .proof .lede { font-size:20px }
+  .pbars { height:340px } .pb span { font-size:12px } .pkey { font-size:13px } .pchart .eyebrow { font-size:13px }
+}

@@ -69,7 +69,7 @@ async function route() {
     if (R.scene === "home") {  // no page in between: straight into the visit you were on, else the latest filled one
       LIST = await api("/api/visits");
       const last = localStorage.getItem("svc.last"), to = LIST.find(v => v.id === last) || LIST.find(v => v.counts && v.counts.filled != null) || LIST[0];
-      if (to) return go(`#/v/${to.id}`, true);
+      if (to) return go(`#/v/${to.id}/capture`, true);  // opening the app starts at step 01, not wherever the last visit was
     }
     if (R.vid) localStorage.setItem("svc.last", R.vid);
     if ($("#visits").open) $("#visits").close();
@@ -694,6 +694,7 @@ document.addEventListener("click", async e => {
       try { const r = await api(`/api/visits/${V.id}/undo`, {method: "POST"}); trail.pop(); await load(true); render(); return say("Taken back", `"${r.said}" changed nothing.`); }
       catch (x) { return say("There is nothing to take back", "", true); } }
     case "visits": return openVisits();
+    case "close-visits": return $("#visits").close();
     case "heard-no": $("#heard").hidden = true; return say("Discarded", "Nothing was changed.");
     case "heard-again": $("#heard").hidden = true; return startRec();
     case "close-panel": return go(`#/v/${V.id}/review/s/${R.b}`, true);
