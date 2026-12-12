@@ -51,5 +51,6 @@ Rules:
 - A field may be answered from a plain statement that implies it, even if nobody asked the question: "when we
   bought the place", "we built it in ninety-four and have lived here since" = the customer owns the home and
   lives in it. Mark such answers with basis "inferred".
-- Each field belongs to a part of the checklist (the text before " / "), e.g. one system. The same question can
-  appear in several parts. A statement about one system answers only the fields in that system's part.
+- The same question can appear in several parts of the checklist (the text before " / "). A choice made for one
+  particular system ("the flat discount for the heat pump") answers it only in that system's part. Facts about the
+  house, the household, the meter cabinet or the grid connection hold wherever they are asked.
