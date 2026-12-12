@@ -532,7 +532,8 @@ SCENES.proof = () => {
       <p class="mono" style="margin-top:10px">${sy ? `${sy.n} generated visits · ${sy.invented} invented answers` : ""}</p>
       ${sy && sy.held_out && sy.held_out.n ? `<p class="mono">${pct(sy.held_out.accuracy)} on the ${sy.held_out.n} visits we never tuned on</p>` : ""}
       ${rx ? `<p class="mono">${pct(rx.accuracy)} on Reonic's ${rx.n} transcripts · ${rx.invented} invented</p>` : ""}
-      ${sy ? `<p class="mono">${sy.seconds_avg}s · $${sy.usd_avg} per visit</p>` : ""}</div>
+      ${sy ? `<p class="mono">${sy.seconds_avg}s · $${sy.usd_avg} per visit</p>` : ""}
+      ${ev.map(v => `<p class="mono">${v.tally.match}/${v.rows.length} on ${esc(v.name.split(/\s[·–-]\s/)[0])}, written by hand · <a class="link" href="#/v/${v.visit_id}/handover">open it</a></p>`).join("")}</div>
     <div><h3>Every field, scored against answers fixed in advance</h3><p class="about">Generated visits: a house and its true checklist come first, then a 30-minute conversation and photos with planted traps. Reonic's three transcripts: answer keys we wrote line by line. A wrong guess counts against us more than an honest "still open".</p>
       ${sy ? `<div class="tr h lab"><span>caught</span><span>planted trap</span></div>` + Object.entries(sy.by_trap || {}).sort((a, b) => (a[1][0] / a[1][1]) - (b[1][0] / b[1][1])).map(([k, [a, n]]) =>
         `<div class="tr lab"><span class="r ${a === n ? "match" : "missed"}">${a}/${n}</span><span>${esc(TRAP[k] || k.replace(/_/g, " "))}</span></div>`).join("")
@@ -550,10 +551,10 @@ SCENES.proof = () => {
       <div class="pbars" style="--n:${vis.length}">${vis.map(v => `<div class="pb ${v.held_out ? "held" : ""}" title="${esc(v.visit)}: ${pct(v.accuracy)} right${v.held_out ? ", never tuned on" : ""}"><i style="height:${Math.max(3, Math.min(100, Math.round((v.accuracy - 0.8) / 0.2 * 100)))}%"></i><span>${[1, 5, 10, 15, 20].includes(Number(v.visit.slice(-2))) ? esc(v.visit.slice(-2)) : ""}</span></div>`).join("")}</div>
       <p class="mono pkey"><b class="k held"></b>never tuned on · <b class="k"></b>tuned on · average ${pct(avg)}</p></aside>` : "";
   return `<section class="scene proof"><div class="pmain"><div class="head"><p class="eyebrow">(how we know it works)</p>
-      <h2>${ev.length ? `${ok} of ${all.length} expected results on <em>our own test visits.</em>` : sy ? `${caught(sy.by_trap)[0]} of ${caught(sy.by_trap)[1]} planted traps caught <em>on ${sy.n} test visits.</em>` : `No test visits have been run yet.`}</h2>
+      <h2>${sy ? `${caught(sy.by_trap)[0]} of ${caught(sy.by_trap)[1]} planted traps caught <em>on ${sy.n} test visits.</em>` : ev.length ? `${ok} of ${all.length} expected results on <em>our own test visits.</em>` : `No test visits have been run yet.`}</h2>
       <p class="lede">There is no real data to test on, so we built complete visits where we decided the right answers first, traps included. Each row is one answer we expected. Misses are shown, not hidden.</p></div>
     ${fails}${labHtml}
-    ${ev.map(v => { const bad = v.rows.filter(r => r.result !== "match"), t = v.tally;
+    ${(sy || rx ? [] : ev).map(v => { const bad = v.rows.filter(r => r.result !== "match"), t = v.tally;
       return `<div class="tv"><div><p class="big">${t.match}<small> / ${v.rows.length}</small></p><p class="mono" style="margin-top:10px">${v.seconds}s · ${Math.round(v.tokens / 1000)}k tokens · ${esc(v.model)}</p>
           <p class="mono">${t.wrong} wrong · ${t.missed} missed · ${t.invented} invented</p><a class="link" style="display:inline-block;margin-top:12px" href="#/v/${v.visit_id}/review">Open this visit</a></div>
         <div><h3>${esc(v.name)}</h3><p class="about">${esc(v.about)}</p>
