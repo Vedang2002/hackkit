@@ -586,7 +586,7 @@ function homeownerMessage() {
 }
 function sentNote(text, links, err) {  // inside the dialog: anything shown behind an open dialog cannot be clicked
   const n = $("#msgSent"); n.className = err ? "sent err" : "sent";
-  n.innerHTML = esc(text) + (links ? `<span class="weblinks">${links.map(([l, h]) => `<a class="btn ghost sm" target="_blank" rel="noopener" href="${esc(h)}">${esc(l)} ↗</a>`).join("")}</span>` : "");
+  n.innerHTML = esc(text) + (links ? `<span class="weblinks">${links.map(([l, h]) => `<a class="btn ghost sm"${h.startsWith("mailto:") ? "" : ' target="_blank" rel="noopener"'} href="${esc(h)}">${esc(l)} ↗</a>`).join("")}</span>` : "");
   n.hidden = false;
 }
 function askLog() {
@@ -710,29 +710,22 @@ document.addEventListener("click", async e => {
     case "send-msg": { const text = $("#msgText").value;
       try { if (d.ch === "copied") await navigator.clipboard.writeText(text);
             else if (d.ch === "shared") await navigator.share({text});
-            else { const body = encodeURIComponent(text), long = body.length > 1850;  // Windows drops mail links beyond about 2,000 characters
-              await navigator.clipboard.writeText(text).catch(() => {});  // always copied too, whatever the mail app does
-              let left = false; const gone = () => { left = true; };
-              window.addEventListener("blur", gone, {once: true});
-              const a = document.createElement("a");
-              a.href = "mailto:?subject=" + encodeURIComponent(MAIL_SUBJECT) + "&body=" + (long ? encodeURIComponent("(Paste the message here with Ctrl+V: it is on your clipboard.)") : body);
-              a.click(); d.long = long ? "1" : "";
-              await new Promise(r => setTimeout(r, 1600)); window.removeEventListener("blur", gone);
-              d.opened = left || document.hidden ? "1" : ""; } }
+            else await navigator.clipboard.writeText(text).catch(() => {}); }  // email: copy, then the user picks where to write it; no tab opens by itself
       catch (x) { return sentNote("That did not work: " + x.message, null, true); }
       await api(`/api/visits/${V.id}/followups`, {json: {text, channel: d.ch}}); await load(true); askLog();
       const su = encodeURIComponent(MAIL_SUBJECT), bo = encodeURIComponent(text);
       return sentNote(d.ch === "copied" ? "Copied. Paste it into your mail or messenger."
         : d.ch === "shared" ? "Handed to your phone. Nothing is sent until you send it there."
-        : !d.opened ? "No mail app opened. The message is copied. Open it in your web mail:"
-        : d.long ? "Your mail app should be open. The message is long, so paste it in with Ctrl+V. Or use web mail:"
-        : "Your mail app should be open with the message. Not there? Use web mail:",
-        d.ch === "email" ? [["Gmail", `https://mail.google.com/mail/?view=cm&fs=1&su=${su}&body=${bo}`],
+        : "Copied. Pick where to write it; the message is filled in, or paste it with Ctrl+V:",
+        d.ch === "email" ? [["Mail app", "mailto:?subject=" + su + "&body=" + (bo.length > 1850 ? encodeURIComponent("(Paste the message here with Ctrl+V.)") : bo)],
+                            ["Gmail", `https://mail.google.com/mail/?view=cm&fs=1&su=${su}&body=${bo}`],
                             ["Outlook", `https://outlook.live.com/mail/0/deeplink/compose?subject=${su}&body=${bo}`],
                             ["Outlook (work)", `https://outlook.office.com/mail/deeplink/compose?subject=${su}&body=${bo}`]] : null); }
     case "add-reply": { const text = $("#replyText").value.trim(); if (!text) return sentNote("Paste their answer into the box first.", null, true);
-      await api(`/api/visits/${V.id}/sources?run=true`, {json: {kind: "message", name: "Reply from the homeowner", text}});
-      $("#msg").close(); fresh = false; await load(true); return go(`#/v/${V.id}/fill`); }
+      try { await api(`/api/visits/${V.id}/sources?run=true`, {json: {kind: "message", name: "Reply from the homeowner", text}}); }
+      catch (x) { return sentNote("The reply could not be added: " + x.message, null, true); }
+      $("#msg").close(); await load(true); say("Reply added", "Reading it now. The answers update here.");
+      return render(); }
     case "export": return exportJson();
     case "trace": return showTrace();
     case "close-photo": return $("#lightbox").close();
