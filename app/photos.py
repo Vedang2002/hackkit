@@ -8,7 +8,12 @@ import io
 import numpy as np
 from PIL import Image, ImageOps
 
-MODEL_SIDE, THUMB_SIDE, KEEP_SIDE = 1024, 420, 2200
+import os
+
+# Longest side of the copy the model reads. At 1024 px the print on a fuse or a meter label is too small to read;
+# 1536 px reads it (measured on the demo's open fuse box: "35A" on each fuse, the meter reading).
+MODEL_SIDE = int(os.getenv("PHOTO_MODEL_SIDE", "1536"))
+THUMB_SIDE, KEEP_SIDE = 420, 2200
 # Generic image heuristics (not tied to any checklist). Tuned on the provided example photos.
 DARK_MEAN, BLOWN_FRAC, DARK_FRAC, BLUR_VAR = 45.0, 0.12, 0.55, 60.0
 

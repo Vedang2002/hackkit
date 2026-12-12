@@ -76,19 +76,22 @@ There is no real data with known answers, so we made our own and score every fie
 
 | Test set | Fields right | Invented answers | Traps caught | Time · cost per visit |
 |---|---|---|---|---|
-| 20 generated visits (conversation + 8 photos each) | 96.2 % | 3 | 100/100 | 22 s · $0.06 |
+| 20 generated visits (conversation + 8 photos each) | 96.4 % | 3 | 100/100 | 23 s · $0.06 |
 | of which held out (8 visits, never tuned on) | 95.2 % | 1 | | |
 | Reonic's 3 transcripts (no photos) | 94.0 % (94.9 % averaged over 3 runs) | 2 | | 20 s · $0.04 |
 
 Planted traps, caught per kind: asbestos in an old roof 9/9, a photo too blurry or glary to read 7/7, a guess, measured later 7/7, main fuse behind a closed cover 8/8, the homeowner corrects themselves 9/9, a change of mind at the end 4/4, two numbers that look alike 9/9, something nobody mentioned 10/10, an outdated meter cabinet 10/10, talk about a different house 10/10, a photo that contradicts the talk 9/9, a suggestion, not a fact 8/8.
 A photo trap counts as caught when the planner is told about it (a flag or a note naming it). Strict count, where the
-field itself must match the key: old meter cabinet 6/10, everything else unchanged.
-Measured 2026-12-12 02:38 with MODEL_VISION=gpt-6.1-terra, MODEL_READ=gpt-6.1-terra, MODEL_AUDIT=gpt-6.1-terra, MODEL_JUDGE=gpt-6.1-terra, MODEL_FAST=gpt-6-luna.
+field itself must match the key: old meter cabinet 5/10, everything else unchanged.
+Measured 2026-12-12 02:43 with MODEL_VISION=gpt-6.1-terra, MODEL_READ=gpt-6.1-terra, MODEL_AUDIT=gpt-6.1-terra, MODEL_JUDGE=gpt-6.1-terra, MODEL_FAST=gpt-6-luna.
 
 What changed the numbers tonight, measured on the same visits:
 - **Reading model:** the fast model (`gpt-6-luna`) read the conversation at 91 % on Reonic's transcripts (two runs:
   93.1 %, 88.9 %); `gpt-6.1-terra` at ~95 % (94.9 %, 95.7 %) for about 2 cents more per transcript. `gpt-6.2-sol`
   was no better (95.7 %) at five times the price. Terra is now the default.
+- **Photo resolution:** the reader now gets photos at 1536 px instead of 1024. At 1024 it could read the label
+  "3 x 35 A" but not the "35A" on each fuse, so it would not confirm the main fuse; at 1536 it reads both, and the
+  meter reading too. Generated visits: 96.2 % → 96.4 %, same cost per visit.
 - **Retake flag:** a photo that is usable but glary or blurry is now named in the flags ("Retake before you leave"):
   the glare trap went from 2/7 to 7/7.
 - **A rule we tried and removed:** "a choice for one system answers only that system's part" removed 3 invented
