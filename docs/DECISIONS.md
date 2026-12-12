@@ -2,6 +2,16 @@
 
 Format: `HH:MM — DECIDED / NOT DOING / ASSUMPTION — what — why — who`
 
+## Sat 01:00–03:30 — overnight integration (one app instead of two)
+
+- 01:00 — DECIDED — the teammate's app and pipeline are the base; our test lab, Langfuse tracing and the landing page move into it — measured on the same 8 held-out generated visits: ours 97.1 %, this pipeline 94.9 % at a tenth of the cost ($0.04 vs $0.46 per visit) and with a finished UI; "about the same → his app stays the base" was the rule agreed beforehand.
+- 01:30 — DECIDED — `MODEL_READ` = the main model (`gpt-6.1-terra`) instead of the fast one — Reonic's transcripts: fast model 93.1 % / 88.9 % in two runs, terra 94.9 % / 95.7 %; sol 95.7 % at 5× the price.
+- 02:00 — DECIDED — usable photos with glare or blur are named in a "Retake before you leave" flag — the glare trap went 2/7 → 7/7.
+- 02:30 — NOT DOING — a reading rule "a choice for one system answers only that system's part" — it removed 3 invented § 14a answers but left the field open in 13 visits whose key expects it in both parts; the generated keys disagree with each other, so the rule was fitting key noise.
+- 03:00 — DECIDED — photos go to the model at 1536 px (was 1024) — at 1024 the "35A" print on each fuse was unreadable; 96.2 % → 96.4 % on the generated visits at the same cost.
+- 03:00 — DECIDED — spend caps: $20 per hour and $20 per 24 hours across the app and the test lab (`var/spend.log`) — asked for by the team lead.
+- 03:30 — ASSUMPTION — the copilot does not clear "main fuse" from a photo of fuses inside the meter cabinet — the main fuse usually sits in the house connection box; to confirm with a Reonic expert.
+
 ## 19:00 — PLAN (the direction was given by the team, so `/scope`'s three options are skipped)
 
 **One line:** Talk and snap during the visit; the checklist fills itself with proof, and the copilot tells you what is still missing before you leave the house.
