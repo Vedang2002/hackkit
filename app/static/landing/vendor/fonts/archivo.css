@@ -1,0 +1,9 @@
+/* Archivo (SIL Open Font License), latin subset, served locally so the page works offline. */
+@font-face {
+  font-family: 'Archivo';
+  font-style: normal;
+  font-weight: 400 800;
+  font-stretch: 62% 125%;
+  font-display: swap;
+  src: url(/static/landing/vendor/fonts/archivo-latin.woff2) format('woff2');
+}

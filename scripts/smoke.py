@@ -48,7 +48,8 @@ with TestClient(app) as c:
     assert c.get("/").status_code == 200 and "world.js" in c.get("/").text          # landing page
     assert c.get("/app").status_code == 200 and "/static/app.js" in c.get("/app").text  # the app
     for f in ("landing/world.js", "landing/world.css", "landing/vendor/three/build/three.module.js",
-              "landing/vendor/three/examples/jsm/postprocessing/EffectComposer.js", "app.js", "phone.html"):
+              "landing/vendor/three/examples/jsm/postprocessing/EffectComposer.js", "landing/vendor/fonts/archivo-latin.woff2",
+              "app.js", "phone.html"):
         assert c.get(f"/static/{f}").status_code == 200, f
     assert c.get("/api/lab").status_code == 200
     print("smoke OK:", c.get("/api/summary").json()["tool_calls"], "tool calls")
