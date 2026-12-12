@@ -21,7 +21,7 @@ const band = (x, a, b) => clamp((x - a) / (b - a));
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const mmss = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-const COL = { bg: 0x0B2747, line: 0xCFE8FF, soft: 0x6C9BCB, face: 0x3F86D1, fact: 0x5CF2B0, guess: 0xFFB547, bad: 0xFF5A5F, wish: 0xC3B2FF, stated: 0x9CC8EE, off: 0x8A9DB0 };
+const COL = { bg: 0x0F1F18, line: 0xEDE8D6, soft: 0x8FA99A, face: 0x4F8A68, fact: 0x8FD6A6, guess: 0xFFB547, bad: 0xFF5A5F, wish: 0xC3B2FF, stated: 0xC8D3C2, off: 0x949F92 };
 const KIND_TONE = { measured: 'fact', corrected: 'fact', stated: 'stated', wish: 'wish', guess: 'guess', hearsay: 'guess' };
 const tone = (k) => KIND_TONE[k] || 'off';
 const KIND_WORD = { measured: 'Measured', corrected: 'Corrected', stated: 'Stated', wish: 'Wish', guess: 'Guess', hearsay: 'Hearsay', suggestion: 'Suggestion', other_property: 'Not this house', other_person: 'Someone else' };
@@ -92,7 +92,7 @@ const edges = (geo, mat) => { const o = new THREE.LineSegments(new THREE.EdgesGe
 // ---------- Ground: an endless drafting grid that fades out ----------
 const grid = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.ShaderMaterial({
   transparent: true, depthWrite: false,
-  uniforms: { uCam: { value: new THREE.Vector3() }, uHole: { value: 0 }, uMinor: { value: new THREE.Color(0x2D5E8F) }, uMajor: { value: new THREE.Color(0x6FA3D6) } },
+  uniforms: { uCam: { value: new THREE.Vector3() }, uHole: { value: 0 }, uMinor: { value: new THREE.Color(0x24463A) }, uMajor: { value: new THREE.Color(0x5E8C74) } },
   vertexShader: 'varying vec3 vW; void main(){ vec4 w = modelMatrix * vec4(position,1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
   fragmentShader: `
     uniform vec3 uCam; uniform float uHole; uniform vec3 uMinor; uniform vec3 uMajor; varying vec3 vW;
@@ -298,7 +298,7 @@ const person = (color, jacket = false) => {
   g.userData = { limbs, head, stride: 0 };
   scene.add(g); return g;
 };
-const consultant = person(0xDDEEFF, true), owner = person(COL.wish);
+const consultant = person(0xF1EAD6, true), owner = person(COL.wish);
 const van = new THREE.Group(); scene.add(van);
 const vl = new Lines();
 vl.box(0, 0.38, -0.95, 3.5, 2.15, 0.95).box(3.5, 0.38, -0.95, 4.6, 1.55, 0.95);
@@ -319,7 +319,7 @@ const dustGeo = new THREE.BufferGeometry();
 const dust = new Float32Array(700 * 3);
 for (let i = 0; i < 700; i++) { dust[i * 3] = (Math.random() - 0.5) * 90; dust[i * 3 + 1] = Math.random() * 26; dust[i * 3 + 2] = (Math.random() - 0.5) * 90 - 8; }
 dustGeo.setAttribute('position', new THREE.BufferAttribute(dust, 3));
-const dustPts = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0x9CC8EE, size: 0.07, transparent: true, opacity: 0.55, depthWrite: false }));
+const dustPts = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xC8D3C2, size: 0.07, transparent: true, opacity: 0.55, depthWrite: false }));
 scene.add(dustPts);
 
 // ---------- Labels in the scene ----------
@@ -337,7 +337,7 @@ const fuseTag = label('', 'tag t-guess', [1.2, -5.2, -0.6]);
 const asbTag = label('Possible asbestos', 'tag t-bad', [6.4, 5.4, 2.6]);
 
 // The consultant's phone, in hand. The panel on screen is what it shows.
-const handPhone = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.3), glowMat(0x9CC8EE, 0.95));
+const handPhone = new THREE.Mesh(new THREE.PlaneGeometry(0.17, 0.3), glowMat(0xC8D3C2, 0.95));
 handPhone.position.set(0, -.36, 0); handPhone.rotation.x = 1.8;
 consultant.userData.limbs[1].elbow.add(handPhone);
 const flash = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), glowMat(0xffffff, 0)); flash.position.copy(fuse.g.position); scene.add(flash);

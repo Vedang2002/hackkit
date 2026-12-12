@@ -139,7 +139,7 @@ function render() {
   app.querySelectorAll("[data-keep]").forEach(e => keep[e.dataset.keep] = e.scrollTop);
   document.body.dataset.scene = sc; lastKey = key;
   steps();
-  $(".toplink").classList.toggle("on", sc === "proof");
+  $(".toplink.tl-proof").classList.toggle("on", sc === "proof");
   app.innerHTML = SCENES[sc]();
   if (sameScene) app.firstElementChild.style.animation = "none";
   app.querySelectorAll("[data-keep]").forEach(e => { if (same || e.dataset.keep === "rail") e.scrollTop = keep[e.dataset.keep] || 0; });
