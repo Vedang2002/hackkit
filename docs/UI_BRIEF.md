@@ -55,8 +55,8 @@ honestly. Any "no" is the next thing to fix. Stop only when every answer is yes.
 
 ```
 .\kit dev                                   # the app on http://localhost:8000
-python scripts/shot.py home=http://localhost:8000/#/?still capture=http://localhost:8000/#/v/<id>/capture?still ...
-python scripts/shot.py m_needs=http://localhost:8000/#/v/<id>/review/needs/0?still --phone
+python scripts/shot.py home=http://localhost:8000/app#/?still capture=http://localhost:8000/app#/v/<id>/capture?still ...
+python scripts/shot.py m_needs=http://localhost:8000/app#/v/<id>/review/needs/0?still --phone
 ```
 
 - Every state has a URL: `#/v/<id>/capture`, `/fill`, `/fill?replay` (plays the fill again), `/fill?replay=3.4` (frozen at

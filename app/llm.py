@@ -28,14 +28,27 @@ if not config.DRY_RUN:
         _client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY)
 
 
+import contextvars as _cv
+
+_SPAN = _cv.ContextVar("llm_span", default="")  # name of the step we are in: labels the model calls made inside it
+
+
 @contextmanager
 def span(name: str, as_type: str = "span", input=None, session_id: str | None = None, tags: list | None = None,
          metadata: dict | None = None):
     """A Langfuse observation around a pipeline step (no-op without Langfuse keys). Model calls made inside it
     nest under it. Yields an object with .update(output=...)."""
-    if not config.LANGFUSE_ENABLED:
-        yield NS(update=lambda **kw: None)
-        return
+    token = _SPAN.set(name)
+    try:
+        if not config.LANGFUSE_ENABLED:
+            yield NS(update=lambda **kw: None)
+            return
+        yield from _lf_span(name, as_type, input, session_id, tags, metadata)
+    finally:
+        _SPAN.reset(token)
+
+
+def _lf_span(name, as_type, input, session_id, tags, metadata):
     from langfuse import get_client, propagate_attributes
 
     attrs = {k: v for k, v in (("session_id", session_id), ("tags", tags)) if v}
@@ -284,6 +297,21 @@ def cost(after: dict, before: dict | None = None) -> dict:
     return out
 
 
+def _create(kwargs: dict):
+    """chat.completions.create with a timeout and up to 2 retries on transient errors: one hung request
+    (seen once at ~600 s) must not stall a visit."""
+    import os
+    timeout = float(os.getenv("LLM_TIMEOUT", "120"))
+    for attempt in range(3):
+        try:
+            return _client.chat.completions.create(**kwargs, timeout=timeout)
+        except Exception as e:
+            if attempt == 2 or not any(w in type(e).__name__ for w in ("Timeout", "Connection", "RateLimit", "InternalServer")):
+                raise
+            with span(f"retry {attempt + 1}", input={"error": f"{type(e).__name__}: {str(e)[:200]}"}):
+                pass
+
+
 def json_call(system: str, user: str, images: list | None = None, model: str | None = None,
               max_tokens: int = 1500, meta: dict | None = None, effort: str | None = None) -> dict:
     """One model call that must answer with a JSON object. `images` are JPEG bytes. Retries once if the reply
@@ -303,8 +331,8 @@ def json_call(system: str, user: str, images: list | None = None, model: str | N
             if effort or config.REASONING_EFFORT:
                 kwargs["reasoning_effort"] = effort or config.REASONING_EFFORT
             if config.LANGFUSE_ENABLED:
-                kwargs["name"] = (meta or {}).get("step") or "json_call"
-            r = _client.chat.completions.create(**kwargs)
+                kwargs["name"] = _SPAN.get() or "json_call"
+            r = _create(kwargs)
             text = r.choices[0].message.content or ""
             a, b = r.usage.prompt_tokens or 0, r.usage.completion_tokens or 0
             hit = getattr(getattr(r.usage, "prompt_tokens_details", None), "cached_tokens", 0) or 0
@@ -340,3 +368,81 @@ def transcribe(audio: bytes, mime: str = "audio/webm") -> str:
            "audio/x-m4a": "m4a"}.get(mime.split(";")[0].strip(), "webm")
     r = _client.audio.transcriptions.create(model=config.STT_MODEL, file=(f"note.{ext}", audio, mime.split(";")[0]))
     return (getattr(r, "text", "") or "").strip()
+
+
+# ------------------------------------------------------------------ test lab (scripts/lab_*.py), not the visit path
+def schema_call(name: str, system: str, user: str | list, schema: dict, model: str | None = None,
+                max_tokens: int = 4000) -> dict:
+    """One OpenAI call whose answer must match `schema` (strict JSON schema). Used by the test lab: generating
+    visits and grading free text. `name` labels the call in Langfuse."""
+    if config.DRY_RUN or config.PROVIDER != "openai":
+        raise RuntimeError("The test lab needs OPENAI_API_KEY (LLM_PROVIDER=openai).")
+    _check_budget()
+    model = model or config.MODEL
+    content = user if isinstance(user, list) else [{"type": "text", "text": user}]
+    kwargs = dict(model=model, max_completion_tokens=max_tokens * 4,
+                  messages=[{"role": "system", "content": system}, {"role": "user", "content": content}],
+                  response_format={"type": "json_schema",
+                                   "json_schema": {"name": name.replace("-", "_")[:60], "strict": True, "schema": schema}})
+    if config.LANGFUSE_ENABLED:
+        kwargs["name"] = name
+    r = _create(kwargs)
+    a, b = r.usage.prompt_tokens or 0, r.usage.completion_tokens or 0
+    store.add_usage(a, b, price(model, a, 0, b))
+    return json.loads(r.choices[0].message.content)
+
+
+def generate_image(prompt: str, out_path: Path, size: str = "1024x1536", model: str = "gpt-image-2",
+                   quality: str | None = None) -> Path:
+    """Text-to-image for generated test visits and demo photos. Saves a PNG."""
+    kw = {"quality": quality} if quality else {}
+    r = _client.images.generate(model=model, prompt=prompt, size=size, n=1, **kw)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_bytes(base64.b64decode(r.data[0].b64_json))
+    return out_path
+
+
+def parallel(fn, items, workers: int = 8) -> list:
+    """Map fn over items in threads, keeping the current Langfuse span as parent."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    items = list(items)
+    with ThreadPoolExecutor(max_workers=max(1, min(workers, len(items) or 1))) as ex:
+        return [f.result() for f in [ex.submit(in_context(fn), it) for it in items]]
+
+
+def lf_client():
+    """The Langfuse client, or None without keys (datasets and experiments)."""
+    if not config.LANGFUSE_ENABLED:
+        return None
+    from langfuse import get_client
+    return get_client()
+
+
+def lf_dataset(name: str, items: list[dict], description: str = "") -> None:
+    """Create or update a dataset; items: [{"id", "input", "expected_output", "metadata"}] (id makes it idempotent)."""
+    lf = lf_client()
+    if not lf:
+        return
+    try:
+        lf.create_dataset(name=name, description=description)
+    except Exception:
+        pass   # exists
+    for it in items:
+        lf.create_dataset_item(dataset_name=name, id=it["id"], input=it["input"],
+                               expected_output=it.get("expected_output"), metadata=it.get("metadata"))
+    lf.flush()
+
+
+def lf_experiment(dataset: str, name: str, task, evaluators: list, run_evaluators: list | None = None,
+                  description: str = "", metadata: dict | None = None, concurrency: int = 3):
+    """Run task over every item of a Langfuse dataset and score it; shows up under the dataset's runs."""
+    lf = lf_client()
+    if not lf:
+        raise RuntimeError("Langfuse keys missing")
+    ds = lf.get_dataset(dataset)
+    res = lf.run_experiment(name=name, run_name=name, description=description, data=ds.items, task=task,
+                            evaluators=evaluators, run_evaluators=run_evaluators or [], max_concurrency=concurrency,
+                            metadata=metadata)
+    lf.flush()
+    return res

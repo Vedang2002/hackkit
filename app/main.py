@@ -160,8 +160,42 @@ app.mount("/static", FreshStatic(directory=STATIC), name="static")
 
 
 @app.get("/")
+def landing():
+    """The story of a visit, drawn as a blueprint; links into the app."""
+    return FileResponse(STATIC / "landing" / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+@app.get("/app")
 def index():
     return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
+
+
+def _lab(name: str) -> dict | None:
+    p = config.DATA_DIR / "lab" / "results" / f"lab-{name}.json"
+    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
+
+
+@app.get("/api/lab/synth")
+def lab_synth():
+    """Scores on the generated test visits (scripts/lab_run.py synth), for the landing page."""
+    d = _lab("synth")
+    if not d:
+        raise HTTPException(404, "no lab run yet")
+    return d
+
+
+@app.get("/api/lab")
+def lab_summary():
+    """Headline numbers of the test lab: generated visits (and the held-out part) and Reonic's transcripts."""
+    out = {}
+    for name in ("synth", "reonic"):
+        d = _lab(name)
+        if d:
+            out[name] = {k: d.get(k) for k in ("accuracy", "invented", "held_out", "by_trap", "by_trap_strict",
+                                               "seconds_avg", "usd_avg", "models", "at")}
+            out[name]["n"] = len(d.get("visits", []))
+            out[name]["misses"] = [{"visit": v["visit"], **m} for v in d.get("visits", []) for m in v.get("misses", [])][:60]
+    return out
 
 
 # ------------------------------------------------------------------ site visits

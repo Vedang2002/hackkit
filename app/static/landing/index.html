@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Site visit copilot | Solar and heat pumps</title>
+  <meta name="description" content="A copilot for solar and heat pump site visits. It fills the installer checklist with evidence and tells the consultant what is still missing before they leave.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/landing/world.css">
+  <script type="importmap">
+    { "imports": {
+      "three": "/static/landing/vendor/three/build/three.module.js",
+      "three/addons/": "/static/landing/vendor/three/examples/jsm/"
+    } }
+  </script>
+</head>
+<body>
+  <header class="nav">
+    <a class="logo" href="#top">
+      <svg viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round">
+        <path stroke="currentColor" d="M3 16 18 4l15 12M7 18v12h20v-6"/>
+        <path stroke="var(--fact)" d="m13 19 5 5 12-12"/>
+      </svg>Site visit copilot
+    </a>
+    <nav aria-label="Main">
+      <a href="/app">Open the app</a>
+      <a class="nav-cta" href="/app#/proof">How we test it</a>
+    </nav>
+  </header>
+
+  <section class="world" id="top" aria-label="A site visit, drawn as a blueprint">
+    <div class="stage">
+      <canvas id="gl" aria-hidden="true"></canvas>
+      <div id="labels" aria-hidden="true"></div>
+      <aside class="pp" id="pp" aria-hidden="true"></aside>
+      <div class="dialogue" hidden><b></b><span></span></div>
+      <article class="handoff" hidden>
+        <header>Site checklist <span>✓ Photos saved</span></header>
+        <dl></dl>
+        <div class="evidence"></div>
+      </article>
+      <div class="progress" aria-hidden="true"><i id="bar"></i></div>
+      <a class="scroll-cue" href="#how">Scroll to explore <span aria-hidden="true">&darr;</span></a>
+    </div>
+
+    <div id="how"></div>
+    <div class="sheets">
+      <div class="sheet hero" data-i="0">
+        <span class="no">Solar &amp; heat pumps</span>
+        <h1>Catch what’s<br><em>missing</em> before<br>you leave.</h1>
+        <p>Turn conversations and photos into a checklist.</p>
+        <a class="btn" href="#how">Start walkthrough &darr;</a>
+      </div>
+
+      <div class="sheet" data-i="1">
+        <span class="no">Front door</span>
+        <h2>Talk naturally. The checklist fills itself.</h2>
+      </div>
+
+      <div class="sheet" data-i="2">
+        <span class="no">Roof</span>
+        <h2>Check the guess against the photo.</h2>
+      </div>
+
+      <div class="sheet" data-i="3">
+        <span class="no">Cellar</span>
+        <h2>Spot risks on site.</h2>
+      </div>
+
+      <div class="sheet" data-i="4">
+        <span class="no">Before leaving</span>
+        <h2>One last photo could save a return trip.</h2>
+      </div>
+
+      <div class="sheet" data-i="5">
+        <span class="no">Planner handoff</span>
+        <h2>From site visit to installation plan.</h2>
+        <a class="btn" href="/app">Open the app &rarr;</a>
+        <a class="replay" href="#top">Replay visit &#8635;</a>
+      </div>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <details id="results" hidden>
+      <summary id="grade-h">Test results</summary>
+      <p id="grade-text"></p>
+      <ul class="traps" id="traps"></ul>
+      <small id="grade-note"></small>
+    </details>
+    CSEE x OpenAI Hackathon &middot; Munich 2026
+  </footer>
+
+  <script type="module" src="/static/landing/world.js"></script>
+</body>
+</html>

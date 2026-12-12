@@ -84,7 +84,7 @@ def main():
     browser = subprocess.Popen([exe, "--headless=new", f"--remote-debugging-port={PORT}", "--remote-allow-origins=*", "--no-first-run",
                                 f"--user-data-dir={tmp / 'profile'}", "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
                                 f"--use-file-for-fake-audio-capture={wav}%noloop", "--window-size=1280,720",
-                                f"{APP}/#/v/{vid}/review"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                f"{APP}/app#/v/{vid}/review"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         page = None
         for _ in range(60):

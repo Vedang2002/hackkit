@@ -45,7 +45,12 @@ with TestClient(app) as c:
     kids = [r for r in c.get("/api/runs").json() if r["parent_id"] == oid]
     assert kids and kids[0]["role"] == "analyst" and kids[0]["status"] == "done", kids
     assert c.post("/api/runs", json={"goal": "x", "role": "nope"}).status_code == 400
-    assert c.get("/").status_code == 200
+    assert c.get("/").status_code == 200 and "world.js" in c.get("/").text          # landing page
+    assert c.get("/app").status_code == 200 and "/static/app.js" in c.get("/app").text  # the app
+    for f in ("landing/world.js", "landing/world.css", "landing/vendor/three/build/three.module.js",
+              "landing/vendor/three/examples/jsm/postprocessing/EffectComposer.js", "app.js", "phone.html"):
+        assert c.get(f"/static/{f}").status_code == 200, f
+    assert c.get("/api/lab").status_code == 200
     print("smoke OK:", c.get("/api/summary").json()["tool_calls"], "tool calls")
 
 # --- real agent loop with a scripted fake model (covers the non-dry-run path) ---------
