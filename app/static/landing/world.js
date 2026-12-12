@@ -914,6 +914,8 @@ document.querySelector('.replay').addEventListener('click', event => {
 
 resize(); measure();
 sNow = sTarget;
+// A reload jumps back to the top (index.html): start the story there at once instead of flying back through it.
+addEventListener('load', () => { readScroll(); sNow = sTarget; activeCard = undefined; });
 loadContent();
 start();
 if (reduce) { update(performance.now(), 0); render(); }
