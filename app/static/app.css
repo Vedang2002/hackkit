@@ -351,6 +351,16 @@ textarea:focus, .inp:focus { outline:none; box-shadow:inset 0 0 0 1.5px var(--fg
 
 /* ---- proof ---- */
 .proof { padding:var(--pad); padding-bottom:80px; max-width:1180px }
+.proof .top { display:grid; grid-template-columns:minmax(0,1fr) minmax(300px,.8fr); gap:56px; align-items:end; margin-bottom:34px }
+.proof .top .head { margin-bottom:0 }
+.pchart { border-left:1px solid var(--rule); padding-left:32px }
+.pbars { display:flex; align-items:flex-end; gap:6px; height:200px; border-bottom:1px solid var(--rule); margin-top:14px }
+.pb { flex:1; height:100%; display:flex; flex-direction:column; justify-content:flex-end; align-items:center; gap:6px; min-width:0 }
+.pb i { display:block; width:100%; background:#A9C4B4; border-radius:3px 3px 0 0; transition:height .6s var(--ease) }
+.pb.held i { background:var(--volt) }
+.pb span { font:500 10.5px var(--mono); color:var(--fg3) }
+.pkey { margin-top:12px; font-size:11.5px } .pkey .k { display:inline-block; width:9px; height:9px; border-radius:2px; background:#A9C4B4; margin-right:5px; vertical-align:-1px } .pkey .k.held { background:var(--volt); margin-left:0 } .pkey .k:not(.held) { margin-left:8px }
+@media (max-width:860px) { .proof .top { grid-template-columns:1fr; gap:28px } .pchart { border-left:0; padding-left:0 } }
 .proof .head { display:block; margin-bottom:34px } .proof h2 { margin-top:10px; max-width:20ch; text-wrap:balance } .proof .lede { margin-top:14px }
 .tv { display:grid; grid-template-columns:230px 1fr; gap:30px; padding:24px 0; border-top:1.5px solid var(--fg) }
 .tv .about { font-size:14.5px; color:var(--fg2); margin:6px 0 14px; max-width:70ch }

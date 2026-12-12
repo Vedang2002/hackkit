@@ -194,6 +194,7 @@ def lab_summary():
             out[name] = {k: d.get(k) for k in ("accuracy", "invented", "held_out", "by_trap", "by_trap_strict", "trap_names",
                                                "seconds_avg", "usd_avg", "models", "at")}
             out[name]["n"] = len(d.get("visits", []))
+            out[name]["visits"] = [{"visit": v["visit"], "accuracy": v.get("accuracy"), "held_out": bool(v.get("held_out"))} for v in d.get("visits", [])]
             out[name]["misses"] = [{"visit": v["visit"], **m} for v in d.get("visits", []) for m in v.get("misses", [])][:60]
     return out
 
