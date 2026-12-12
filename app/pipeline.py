@@ -50,7 +50,7 @@ def _pool(fn, things: list) -> list:
     if not things:
         return []
     with ThreadPoolExecutor(max_workers=config.PIPELINE_WORKERS) as ex:
-        return list(ex.map(fn, things))
+        return list(ex.map(llm.in_context(fn), things))
 
 
 def _num(x, default=0.0) -> float:
@@ -75,7 +75,9 @@ def _step(vid: str, run_id: int, key: str, label: str):
     with visits.edit(vid) as st:
         st["progress"] = [p for p in st["progress"] if p["key"] != key] + [{"key": key, "label": label, "status": "running"}]
     try:
-        yield info
+        with llm.span(key, metadata={"label": label}) as obs:
+            yield info
+            obs.update(output=info.get("detail") or None)
     except Exception as e:
         status, info["error"] = "error", f"{type(e).__name__}: {e}"
         raise
@@ -710,6 +712,11 @@ def finalise(vid: str) -> None:
 # ------------------------------------------------------------------ run everything that is new
 def check_photos(vid: str, trigger: str) -> None:
     """While capturing: read the new photos and sort them into their slots. No answers, no flags."""
+    with llm.span("check-photos", as_type="chain", session_id=vid, tags=["visit", trigger]):
+        _check_photos(vid, trigger)
+
+
+def _check_photos(vid: str, trigger: str) -> None:
     run_id = store.new_run(f'Check the photos of "{visits.load(vid)["name"]}"', trigger, role="pipeline")
     with visits.edit(vid) as s:
         s.update(stage="checking", error=None)
@@ -731,7 +738,14 @@ def check_photos(vid: str, trigger: str) -> None:
 
 
 def run(vid: str, trigger: str = "manual") -> None:
-    with _running[vid]:  # one run per visit at a time; later requests wait and then find only what is new
+    with _running[vid], llm.span("visit-run", as_type="chain", session_id=vid, tags=["visit", trigger],
+                                 input={"visit": vid, "trigger": trigger}):
+        _run(vid, trigger)
+    llm.flush()
+
+
+def _run(vid: str, trigger: str) -> None:
+    if True:  # one run per visit at a time; later requests wait and then find only what is new
         kind = _want.pop(vid, "full")
         st = visits.load(vid)
         if not st["photo_order"] and not st["sources"]:  # nothing to read: an empty visit stays untouched
@@ -740,7 +754,7 @@ def run(vid: str, trigger: str = "manual") -> None:
             return check_photos(vid, trigger)
         run_id, t0, fresh = store.new_run(f'Fill the checklist for "{st["name"]}"', trigger, role="pipeline"), time.time(), [0]
         with visits.edit(vid) as s:
-            s.update(stage="running", run_id=run_id, progress=[], error=None)
+            s.update(stage="running", run_id=run_id, progress=[], error=None, trace_url=llm.trace_url())
             s.setdefault("runs", []).append(run_id)
         try:
             if config.DRY_RUN:
@@ -764,7 +778,7 @@ def run(vid: str, trigger: str = "manual") -> None:
                     info["detail"] = f"{n} new"
 
             with ThreadPoolExecutor(max_workers=2) as ex:  # photos and conversation do not depend on each other
-                for job in [ex.submit(photo_branch), ex.submit(text_branch)]:
+                for job in [ex.submit(llm.in_context(photo_branch)), ex.submit(llm.in_context(text_branch))]:
                     job.result()
             with _step(vid, run_id, "verify", "Checking every answer against its evidence") as info:
                 info["detail"] = verify(vid, run_id)

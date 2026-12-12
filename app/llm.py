@@ -6,6 +6,7 @@ usage), so switching provider never touches agent.py or tools.py.
 import base64
 import json
 import mimetypes
+from contextlib import contextmanager
 from pathlib import Path
 from types import SimpleNamespace as NS
 
@@ -14,13 +15,70 @@ from . import config, store
 _client = None
 if not config.DRY_RUN:
     if config.PROVIDER == "openai":
-        import openai
+        if config.LANGFUSE_ENABLED:
+            # Drop-in client: every call shows up as a generation in Langfuse (tokens, cost, latency, images).
+            from langfuse.openai import OpenAI
+        else:
+            from openai import OpenAI
 
-        _client = openai.OpenAI(api_key=config.OPENAI_API_KEY)
+        _client = OpenAI(api_key=config.OPENAI_API_KEY)
     else:
         import anthropic
 
         _client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY)
+
+
+@contextmanager
+def span(name: str, as_type: str = "span", input=None, session_id: str | None = None, tags: list | None = None,
+         metadata: dict | None = None):
+    """A Langfuse observation around a pipeline step (no-op without Langfuse keys). Model calls made inside it
+    nest under it. Yields an object with .update(output=...)."""
+    if not config.LANGFUSE_ENABLED:
+        yield NS(update=lambda **kw: None)
+        return
+    from langfuse import get_client, propagate_attributes
+
+    attrs = {k: v for k, v in (("session_id", session_id), ("tags", tags)) if v}
+    with get_client().start_as_current_observation(name=name, as_type=as_type, input=input, metadata=metadata) as obs:
+        if attrs:
+            with propagate_attributes(**attrs):
+                yield obs
+        else:
+            yield obs
+
+
+def flush() -> None:
+    """Send buffered traces now (scripts call this before exiting)."""
+    if config.LANGFUSE_ENABLED:
+        from langfuse import get_client
+
+        get_client().flush()
+
+
+def trace_url() -> str:
+    """Link to the Langfuse trace of the current span, or empty."""
+    if not config.LANGFUSE_ENABLED:
+        return ""
+    from langfuse import get_client
+
+    c = get_client()
+    tid = c.get_current_trace_id()
+    return c.get_trace_url(trace_id=tid) if tid else ""
+
+
+def score_trace(name: str, value, comment: str = "") -> None:
+    if config.LANGFUSE_ENABLED:
+        from langfuse import get_client
+
+        get_client().score_current_trace(name=name, value=value, comment=comment or None)
+
+
+def in_context(fn):
+    """Wrap fn so a thread pool runs it inside the caller's Langfuse span (copies contextvars)."""
+    import contextvars
+
+    ctx = contextvars.copy_context()
+    return lambda *a, **kw: ctx.copy().run(fn, *a, **kw)
 
 
 class BudgetExceeded(RuntimeError):
@@ -244,6 +302,8 @@ def json_call(system: str, user: str, images: list | None = None, model: str | N
                           messages=[{"role": "system", "content": system}, {"role": "user", "content": content}])
             if effort or config.REASONING_EFFORT:
                 kwargs["reasoning_effort"] = effort or config.REASONING_EFFORT
+            if config.LANGFUSE_ENABLED:
+                kwargs["name"] = (meta or {}).get("step") or "json_call"
             r = _client.chat.completions.create(**kwargs)
             text = r.choices[0].message.content or ""
             a, b = r.usage.prompt_tokens or 0, r.usage.completion_tokens or 0
