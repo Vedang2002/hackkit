@@ -245,7 +245,7 @@ body[data-scene="capture"] #dock { left:auto; right:26px } body[data-scene="capt
 /* ---- 03 review ---- */
 .review { display:grid; grid-template-columns:264px minmax(0,1fr) minmax(340px,410px); height:100%; min-height:0 }
 .review.q { grid-template-columns:264px minmax(0,1fr) }
-.rail { border-right:1px solid var(--rule); padding:22px 0 120px; overflow:auto; min-height:0 }
+.rail { border-right:1px solid var(--rule); padding:22px 0 170px; overflow:auto; min-height:0 }
 .rail .eyebrow { padding:0 20px; margin:18px 0 6px } .rail .eyebrow:first-child { margin-top:0 }
 .rl { display:grid; grid-template-columns:24px 1fr auto; gap:8px; align-items:baseline; padding:8px 20px; font-size:14px; color:var(--fg2); line-height:1.25; position:relative;
       transition:color .15s, background .15s }

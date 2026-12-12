@@ -237,7 +237,7 @@ SCENES.capture = () => {
       <div class="peek">${s.segments.slice(0, 5).map(x => `<b>${esc(x.speaker)}</b> ${esc(x.text)}`).join("<br>")}</div>`;
   }).join("<br>");
   const cta = busy ? `<a class="btn volt big" href="#/v/${V.id}/fill">Watch it fill ${I.arrow}</a>`
-    : filled() && !news ? `<a class="btn volt big" href="#/v/${V.id}/review">Back to the checklist ${I.arrow}</a>`
+    : filled() && !news ? `<a class="btn volt big" href="#/v/${V.id}/review">Go to the checklist ${I.arrow}</a>`
     : `<button class="btn volt big" data-act="fill" ${n || V.sources.length ? "" : "disabled"}>${filled() ? "Update the checklist" : "Fill the checklist"} ${I.arrow}</button>`;
   const left = must.length - have;
   return `<section class="scene capture">
@@ -264,8 +264,7 @@ SCENES.capture = () => {
           <div class="lane-h"><h3>Notes and messages</h3><span class="mono">${notes.length + mails.length ? pad(notes.length + mails.length) : "optional"}</span></div>
           ${notes.map(s => `<div class="nt"><p>${esc(s.segments.map(x => x.text).join(" "))}</p>${rm(s.id, "this note")}</div>`).join("")}
           ${mails.map(s => `<div class="nt mail"><p><span class="mono">from the homeowner</span>${esc(s.segments.map(x => x.text).join(" ").slice(0, 220))}${s.segments.map(x => x.text).join(" ").length > 220 ? "…" : ""}</p>${rm(s.id, "this message")}</div>`).join("")}
-          <p class="hintline">Tap the orb and say what you noticed. <button class="link" data-act="type">Or type it.</button></p>
-          <button class="add wide" data-act="mail"><span>${I.mail}Paste an email or message from the homeowner</span></button>
+          <p class="hintline">Tap the orb and say what you noticed. <button class="link" data-act="type">Or type it.</button> <button class="link" data-act="mail">Paste a message from the homeowner.</button></p>
         </article>
       </div>
     </div>
@@ -497,7 +496,7 @@ function queueView(queue, secs) {
       ${queue.length <= 16 ? `<span class="dots">${queue.map((_, j) => `<i class="${j === i ? "on" : ""}"></i>`).join("")}</span>` : ""}</div>
     <h2>${esc(f.title)}</h2><p class="sub">${lead} <a class="link" href="${at}">${esc(f.segment)}</a></p>
     <div class="qgrid ${f.type === "Image" ? "one" : ""}"><div>${left}</div>${f.type === "Image" ? "" : `<div>${evidence(it, f) || `<p class="sec">(where it comes from)</p><p class="why" style="margin:0">Nothing in the photos or the conversation.</p>`}</div>`}</div>
-    <div class="pager"><button class="btn ghost" data-act="back" data-i="${i}">${I.back} Back</button>
+    <div class="pager">${i || trail.some(x => x.v === V.id) ? `<button class="btn ghost" data-act="back" data-i="${i}">${I.back} Back</button>` : "<span></span>"}
       <span class="mono">tap the orb, say the answer, check it, send</span>
       <button class="btn ink" data-act="skip" data-f="${f.id}"><span>Skip<span class="lg">${i < queue.length - 1 ? " for now" : " and finish"}</span></span> ${I.arrow}</button></div></div>`;
 }
@@ -509,14 +508,13 @@ SCENES.handover = () => {
   const pct = n => `${(100 * (n || 0) / (total || 1)).toFixed(1)}%`;
   return `<section class="scene hand">
     <div class="head"><p class="eyebrow">(04) hand over · ${esc(V.name)}</p>
-      <h2>${highs ? `${plural(highs, "thing")} the planner <em>must know</em> before the offer.` : op.length ? `Almost there. ${plural(op.length, "question")} still open.` : `Ready for <em>the planner.</em>`}</h2></div>
+      <h2>${highs ? `${plural(highs, "risk")} the planner <em>must know</em>${flags.length > highs ? `, ${flags.length - highs} to check` : ""}.` : op.length ? `Almost there. ${plural(op.length, "question")} still open.` : `Ready for <em>the planner.</em>`}</h2></div>
     <div><p class="eyebrow">(flags)</p><div style="margin-top:10px">${flags.map((x, n) => `<button class="fl ${x.level}" data-act="flag" data-i="${x.i}"><b>${pad(n + 1)}</b><p>${esc(x.text)}${(x.quotes || []).slice(0, 1).map(q => `<small>“${esc(q.quote)}” · ${esc(ROLE[q.role] || "said on site")}</small>`).join("")}</p><span class="lv">${x.level}</span></button>`).join("")
       || `<p class="why">Nothing to flag from this visit.</p>`}</div></div>
     <div class="side">
       <div><p class="big">${c.filled || 0}<small> of ${total} answered</small></p>
         <div class="bar"><i style="width:${pct(c.filled)}"></i><i class="c" style="width:${pct(c.conflict)}"></i><i class="a" style="width:${pct(c.needs_human)}"></i></div></div>
-      ${op.length ? `<div><p class="eyebrow">(still open)</p><div style="margin-top:8px">${op.slice(0, 6).map(f => `<a class="still" href="${whereIs(f.id)}">${esc(f.title)}<small>${STATUS[item(f).status]} · ${esc(f.segment)}</small></a>`).join("")}
-        ${op.length > 6 ? `<a class="still" href="#/v/${V.id}/review/needs/0"><small>and ${op.length - 6} more</small></a>` : ""}</div></div>` : ""}
+      ${op.length ? `<a class="btn ghost" href="#/v/${V.id}/review/needs/0">${plural(op.length, "thing")} still to decide ${I.arrow}</a>` : ""}
       <div class="acts"><button class="btn volt" data-act="ask">${op.length ? "Email the homeowner for what is missing" : "Email the homeowner"} ${I.mail}</button>
         <button class="btn ghost" data-act="export">Download the filled checklist ${I.down}</button>
         <button class="btn ghost" data-act="trace">How this was worked out ${I.list}</button></div>
