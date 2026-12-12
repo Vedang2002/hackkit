@@ -1,0 +1,10 @@
+.env
+.git
+.venv
+data/
+brief/
+var/
+*.db
+*.zip
+__pycache__/
+.playwright-mcp/
