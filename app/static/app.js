@@ -237,7 +237,7 @@ SCENES.capture = () => {
       <div class="peek">${s.segments.slice(0, 5).map(x => `<b>${esc(x.speaker)}</b> ${esc(x.text)}`).join("<br>")}</div>`;
   }).join("<br>");
   const cta = busy ? `<a class="btn volt big" href="#/v/${V.id}/fill">Watch it fill ${I.arrow}</a>`
-    : filled() && !news ? `<a class="btn ink big" href="#/v/${V.id}/review">Back to the checklist ${I.arrow}</a>`
+    : filled() && !news ? `<a class="btn volt big" href="#/v/${V.id}/review">Back to the checklist ${I.arrow}</a>`
     : `<button class="btn volt big" data-act="fill" ${n || V.sources.length ? "" : "disabled"}>${filled() ? "Update the checklist" : "Fill the checklist"} ${I.arrow}</button>`;
   const left = must.length - have;
   return `<section class="scene capture">
@@ -397,7 +397,7 @@ SCENES.review = () => {
   const sigs = sec.all.filter(f => f.type === "Signature").length;
   const rows = sec.all.map(f => f.type === "Title" ? (short(sec.name).toLowerCase() === f.title.toLowerCase() ? "" : `<p class="grp">${esc(f.title)}</p>`) : f.fillable ? row(f, sel, si) : "").join("");
   const prev = si > 0 ? `<a class="btn ghost" href="#/v/${V.id}/review/s/${si - 1}">${I.back} Previous</a>` : queue.length ? `<a class="btn ghost" href="#/v/${V.id}/review/needs/0">${I.back} Decisions</a>` : "<span></span>";
-  const next = si < secs.length - 1 ? `<a class="btn ink" href="#/v/${V.id}/review/s/${si + 1}"><span>Next<span class="lg">: ${esc(short(secs[si + 1].name))}</span></span> ${I.arrow}</a>` : `<a class="btn volt" href="#/v/${V.id}/handover">Hand over ${I.arrow}</a>`;
+  const next = si < secs.length - 1 ? `<a class="btn volt" href="#/v/${V.id}/review/s/${si + 1}"><span>Next<span class="lg">: ${esc(short(secs[si + 1].name))}</span></span> ${I.arrow}</a>` : `<a class="btn volt" href="#/v/${V.id}/handover">Hand over ${I.arrow}</a>`;
   return `<section class="scene review">${rail}
     <div class="mid" data-keep="mid"><p class="eyebrow">(03) review · section ${si + 1} of ${secs.length} · ${esc(sec.block)}</p><h2>${esc(sec.name)}</h2>
       <p class="sub">${done} of ${sec.fields.length} answered${att ? ` · ${att} need you` : ""}</p>${rows}
@@ -517,7 +517,7 @@ SCENES.handover = () => {
         <div class="bar"><i style="width:${pct(c.filled)}"></i><i class="c" style="width:${pct(c.conflict)}"></i><i class="a" style="width:${pct(c.needs_human)}"></i></div></div>
       ${op.length ? `<div><p class="eyebrow">(still open)</p><div style="margin-top:8px">${op.slice(0, 6).map(f => `<a class="still" href="${whereIs(f.id)}">${esc(f.title)}<small>${STATUS[item(f).status]} · ${esc(f.segment)}</small></a>`).join("")}
         ${op.length > 6 ? `<a class="still" href="#/v/${V.id}/review/needs/0"><small>and ${op.length - 6} more</small></a>` : ""}</div></div>` : ""}
-      <div class="acts"><button class="btn ink" data-act="ask">${op.length ? "Email the homeowner for what is missing" : "Email the homeowner"} ${I.mail}</button>
+      <div class="acts"><button class="btn volt" data-act="ask">${op.length ? "Email the homeowner for what is missing" : "Email the homeowner"} ${I.mail}</button>
         <button class="btn ghost" data-act="export">Download the filled checklist ${I.down}</button>
         <button class="btn ghost" data-act="trace">How this was worked out ${I.list}</button></div>
       <div class="trace" id="trace"></div>
@@ -565,7 +565,7 @@ function showPhoto(pid) {
     ${li("what it shows", a.observations)}${li("readable", a.readable)}${li("not visible", a.hidden)}${li("photo quality", a.issues)}
     <p class="sec">(where it belongs)</p><select id="move"><option value="auto">Let the copilot decide</option><option value="none" ${a.subject && !now.length ? "selected" : ""}>Nowhere</option>
       ${slots.map(s => `<option value="${s.id}" ${now[0] === s.id ? "selected" : ""}>${esc(s.name)}</option>`).join("")}</select>
-    <div class="dlg-row"><button class="btn ghost danger" data-act="rm-photo" data-id="${pid}">Delete photo</button><span class="grow"></span><button class="btn ghost" data-act="close-photo">Close</button><button class="btn ink" data-act="move" data-id="${pid}">Save</button></div></div></div>`;
+    <div class="dlg-row"><button class="btn ghost danger" data-act="rm-photo" data-id="${pid}">Delete photo</button><span class="grow"></span><button class="btn ghost" data-act="close-photo">Close</button><button class="btn volt" data-act="move" data-id="${pid}">Save</button></div></div></div>`;
   $("#lightbox").showModal();
   if (document.activeElement) document.activeElement.blur();
   $("#lightbox").scrollTop = 0; $(".lbside").scrollTop = 0;
