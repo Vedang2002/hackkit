@@ -1,4 +1,4 @@
-/* Site Visit Copilot. Four scenes walked in order: capture → fill → review → hand over. Plain JS, no build step.
+/* Klar (site visit copilot). Four scenes walked in order: capture → fill → review → hand over. Plain JS, no build step.
    Every state has a URL (#/v/<visit>/<scene>/…), so a screen can be linked, reloaded and screenshotted. See docs/UI_BRIEF.md. */
 "use strict";
 const $ = (s, el = document) => el.querySelector(s);
@@ -530,7 +530,7 @@ SCENES.proof = () => {
   const lab = LAB || {}, sy = lab.synth, rx = lab.reonic, pct = x => x == null ? "–" : `${Math.round(x * 1000) / 10}%`;
   const caught = o => Object.values(o || {}).reduce((t, [a, n]) => [t[0] + a, t[1] + n], [0, 0]);
   const TRAP = (sy && sy.trap_names) || {};
-  const labHtml = sy || rx ? `<div class="tv"><div><p class="big">${pct(sy && sy.accuracy)}<small> right</small></p>
+  const labHtml = sy || rx ? `<div class="tv labv"><div class="pstats"><p class="big">${pct(sy && sy.accuracy)}<small> right</small></p>
       <p class="mono" style="margin-top:10px">${sy ? `${sy.n} generated visits · ${sy.invented} invented answers` : ""}</p>
       ${sy && sy.held_out && sy.held_out.n ? `<p class="mono">${pct(sy.held_out.accuracy)} on the ${sy.held_out.n} visits we never tuned on</p>` : ""}
       ${rx ? `<p class="mono">${pct(rx.accuracy)} on Reonic's ${rx.n} transcripts · ${rx.invented} invented</p>` : ""}

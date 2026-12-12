@@ -33,8 +33,9 @@ a { color: inherit; }
 .nav nav { display: flex; gap: 26px; align-items: center; font-weight: 500; font-size: 15px; }
 .nav nav a { text-decoration: none; color: #DCEBFA; }
 .nav nav a:hover { color: #fff; }
-.nav-cta { border: 1px solid var(--line); padding: 8px 16px; border-radius: 999px; }
-.nav-cta:hover { background: var(--line); color: var(--bp-deep) !important; }
+/* one primary action in the header, same sage as the page's buttons */
+.nav-cta { background: var(--brand); color: var(--on-brand) !important; font-weight: 700; padding: 9px 18px; border-radius: 999px; }
+.nav-cta:hover { background: #fff; }
 
 /* The world: tall, with a sticky stage. Six sheets, 150vh apart. */
 .world { position: relative; height: calc(5 * 150vh + 100vh); }
