@@ -544,9 +544,9 @@ SCENES.proof = () => {
   const chart = vis.length ? `<aside class="pchart"><p class="eyebrow">(accuracy per test visit · scale 80–100%)</p>
       <div class="pbars" style="--n:${vis.length}">${vis.map(v => `<div class="pb ${v.held_out ? "held" : ""}" title="${esc(v.visit)}: ${pct(v.accuracy)} right${v.held_out ? ", never tuned on" : ""}"><i style="height:${Math.max(3, Math.min(100, Math.round((v.accuracy - 0.8) / 0.2 * 100)))}%"></i><span>${esc(v.visit.slice(-2))}</span></div>`).join("")}</div>
       <p class="mono pkey"><b class="k held"></b>never tuned on · <b class="k"></b>tuned on · average ${pct(avg)}</p></aside>` : "";
-  return `<section class="scene proof"><div class="top"><div class="head"><p class="eyebrow">(how we know it works)</p>
+  return `<section class="scene proof"><div class="pmain"><div class="head"><p class="eyebrow">(how we know it works)</p>
       <h2>${ev.length ? `${ok} of ${all.length} expected results on <em>our own test visits.</em>` : sy ? `${caught(sy.by_trap)[0]} of ${caught(sy.by_trap)[1]} planted traps caught <em>on ${sy.n} test visits.</em>` : `No test visits have been run yet.`}</h2>
-      <p class="lede">There is no real data to test on, so we built complete visits where we decided the right answers first, traps included. Each row is one answer we expected. Misses are shown, not hidden.</p></div>${chart}</div>
+      <p class="lede">There is no real data to test on, so we built complete visits where we decided the right answers first, traps included. Each row is one answer we expected. Misses are shown, not hidden.</p></div>
     ${labHtml}
     ${ev.map(v => { const bad = v.rows.filter(r => r.result !== "match"), t = v.tally;
       return `<div class="tv"><div><p class="big">${t.match}<small> / ${v.rows.length}</small></p><p class="mono" style="margin-top:10px">${v.seconds}s · ${Math.round(v.tokens / 1000)}k tokens · ${esc(v.model)}</p>
@@ -556,6 +556,7 @@ SCENES.proof = () => {
           ${(bad.length ? bad : []).concat(v.rows.filter(r => r.result === "match").slice(0, bad.length ? 4 : 10)).map(r => `<div class="tr"><span class="r ${r.result}">${r.result}</span><span>${esc(r.title)}</span>
             <span>${esc(typeof r.expected === "string" ? r.expected : r.expected === null ? "left empty" : JSON.stringify(r.expected).replace(/[{}"\[\]]/g, " "))}</span><span>${esc(r.got || "left empty")}</span></div>`).join("")}
           <p class="mono" style="margin-top:10px">${bad.length ? `${bad.length} not matching, shown first · ` : ""}${v.rows.length} checks in total · scripts/evaluate.py</p></div></div>`; }).join("")}
+  </div>${chart}
   </section>`;
 };
 
