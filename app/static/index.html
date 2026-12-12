@@ -11,9 +11,9 @@
 <body data-scene="home">
 
 <header id="top">
-  <a class="brand" href="#/" aria-label="All visits"><svg viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path stroke="currentColor" d="M3 16 18 4l15 12M7 18v12h20v-6"/><path class="tick" d="m13 19 5 5 12-12"/></svg><span>Site Visit Copilot</span></a>
+  <a class="brand" href="/" aria-label="About Site Visit Copilot"><svg viewBox="0 0 36 36" aria-hidden="true" fill="none" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round"><path stroke="currentColor" d="M3 16 18 4l15 12M7 18v12h20v-6"/><path class="tick" d="m13 19 5 5 12-12"/></svg><span>Site Visit Copilot</span></a>
   <nav id="steps" aria-label="Steps"></nav>
-  <span class="tops"><a class="toplink tl-about" href="/">About</a><a class="toplink tl-proof" href="#/proof">How we know it works</a></span>
+  <span class="tops"><button class="toplink vsw" data-act="visits" aria-haspopup="dialog"><span id="vswName">Your visits</span><svg viewBox="0 0 12 12" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="m3 4.5 3 3 3-3"/></svg></button><a class="toplink tl-proof" href="#/proof">How we know it works</a></span>
 </header>
 <div id="busy" aria-hidden="true"></div>
 
@@ -50,6 +50,11 @@
   <textarea id="replyText" rows="4" placeholder="Paste what the homeowner answered"></textarea>
   <div class="dlg-row"><button class="btn ghost" value="cancel">Close</button><button class="btn volt" type="button" data-act="add-reply">Add the reply</button></div>
 </form></dialog>
+<dialog id="visits"><div class="dlg">
+  <p class="eyebrow">(your visits)</p>
+  <div id="visitList"></div>
+  <div class="dlg-row"><button class="link grow" data-act="new-with">Use a different checklist</button><button class="btn volt" data-act="new">Start a visit</button></div>
+</div></dialog>
 <dialog id="pick"><div class="dlg">
   <p class="eyebrow">(which checklist is this visit for?)</p>
   <div id="pickList"></div>

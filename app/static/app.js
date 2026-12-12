@@ -45,7 +45,6 @@ function say(text, sub, err, undo, link) {
   c.style.animation = "none"; void c.offsetWidth; c.style.animation = "";
   clearTimeout(say.t); say.t = setTimeout(() => c.hidden = true, undo || link ? 12000 : err ? 7000 : 5000);
 }
-let allVisits = false;  // on a phone the home page lists five visits until asked for all
 const trail = [];  // the answers the user gave, newest last: "Back" returns to the last one
 const stepBack = () => { let last; while ((last = trail.pop()) && last.v !== V.id); return last && whereIs(last.f); };
 function ago(iso) {
@@ -67,7 +66,13 @@ async function route() {
   if (R.q.all !== undefined) onlyLeft = false;  // ?all: the whole photo list, for a link or a screenshot
   if (R.vid !== prev.vid) { V = null; skipped.clear(); clearTimeout(poll); document.body.classList.remove("running"); }
   try {
-    if (R.scene === "home") LIST = await api("/api/visits");
+    if (R.scene === "home") {  // no page in between: straight into the visit you were on, else the latest filled one
+      LIST = await api("/api/visits");
+      const last = localStorage.getItem("svc.last"), to = LIST.find(v => v.id === last) || LIST.find(v => v.counts && v.counts.filled != null) || LIST[0];
+      if (to) return go(`#/v/${to.id}`, true);
+    }
+    if (R.vid) localStorage.setItem("svc.last", R.vid);
+    if ($("#visits").open) $("#visits").close();
     if (R.scene === "proof") [EVAL, LAB] = await Promise.all([api("/api/eval"), api("/api/lab").catch(() => null)]);
     if (R.vid && !V) return await load(true);
   } catch (e) { say("The server did not answer", e.message, true); }
@@ -140,6 +145,7 @@ function render() {
   document.body.dataset.scene = sc; lastKey = key;
   steps();
   $(".toplink.tl-proof").classList.toggle("on", sc === "proof");
+  $("#vswName").textContent = R.vid && V ? V.name : "Your visits";
   app.innerHTML = SCENES[sc]();
   if (sameScene) app.firstElementChild.style.animation = "none";
   app.querySelectorAll("[data-keep]").forEach(e => { if (same || e.dataset.keep === "rail") e.scrollTop = keep[e.dataset.keep] || 0; });
@@ -152,33 +158,25 @@ function render() {
 const SCENES = {loading: () => ""}, AFTER = {};
 
 /* ---------- home ---------- */
-SCENES.home = () => {
-  const rows = LIST.map((v, i) => {
+SCENES.home = () => `<section class="scene home0"><div>
+    <p class="eyebrow">(no visits yet)</p>
+    <h1>Start your first visit.</h1>
+    <div class="cta-row"><button class="btn volt big" data-act="new">Start a visit ${I.arrow}</button><button class="link" data-act="new-with">Use a different checklist</button></div>
+  </div></section>`;
+function visitRows() {  // filled visits first, empty ones at the end
+  const rank = v => v.counts && v.counts.filled != null ? 0 : 1;
+  return [...LIST].sort((a, b) => rank(a) - rank(b)).map(v => {
     const c = v.counts || {}, att = v.to_decide || 0;
-    const meta = v.stage === "running" ? "Filling now" : c.filled != null ? `${c.filled} answered${att ? ` · <i>${att} to decide</i>` : ""}` : `${plural(v.photos, "photo")} · not filled yet`;
-    return `<a class="vrow ${i >= 5 ? "more" : ""}" href="#/v/${v.id}"><span class="mono">${pad(i + 1)}</span><span class="nm">${esc(v.name)}</span><span class="go">${I.arrow}</span>
+    const meta = v.stage === "running" ? "Filling now" : c.filled != null ? `${c.filled} answered · ${att ? `<i>${att} to decide</i>` : "<b>nothing left to decide</b>"}` : `${plural(v.photos, "photo")} · not filled yet`;
+    return `<a class="vp ${v.id === R.vid ? "on" : ""}" href="#/v/${v.id}"><span class="nm">${esc(v.name)}</span>
       <span class="mt">${meta} · ${ago(v.updated)}</span><button class="del" data-act="del" data-id="${v.id}" aria-label="Delete this visit">×</button></a>`;
-  }).join("");
-  return `<section class="scene home">
-    <div class="hero">
-      <p class="eyebrow">(for the consultant on site, and the planner in the office)</p>
-      <div>
-        <h1>Talk and snap.<br>The checklist fills <em>itself.</em></h1>
-        <p class="lede">Photos and the conversation from a home visit go in. Out comes the filled checklist: every answer with its proof, and anything missing or contradictory flagged before you leave the house.</p>
-        <div class="cta-row"><button class="btn volt big" data-act="new">Start a visit ${I.arrow}</button><button class="link" data-act="new-with">Use a different checklist</button></div>
-      </div>
-      <div class="how">
-        <div><b>01</b><strong>Capture</strong>Photos, the conversation, voice notes.</div>
-        <div><b>02</b><strong>Fill</strong>The copilot reads all of it.</div>
-        <div><b>03</b><strong>Review</strong>Decide what it could not.</div>
-        <div><b>04</b><strong>Hand over</strong>What the planner must know.</div>
-      </div>
-    </div>
-    <aside class="recent ${allVisits ? "all" : ""}"><span class="orb deco"><span class="core"></span></span>
-      <div class="vwrap"><p class="eyebrow">(recent visits${LIST.length > 5 ? ` · ${LIST.length}` : ""})</p><div class="vlist">${rows || `<p class="none">No visits yet.</p>`}</div>
-        ${LIST.length > 5 ? `<button class="link vmore" data-act="all-visits">${allVisits ? "Show fewer" : `Show all ${LIST.length} visits`}</button>` : ""}</div></aside>
-  </section>`;
-};
+  }).join("") || `<p class="none">No visits yet.</p>`;
+}
+async function openVisits() {
+  try { LIST = await api("/api/visits"); } catch (e) { return say("The server did not answer", e.message, true); }
+  $("#visitList").innerHTML = visitRows();
+  if (!$("#visits").open) $("#visits").showModal();
+}
 
 /* ---------- 01 capture ---------- */
 const SERIOUS = /blur|dark|glare|reflect|expos/i, clean = s => String(s || "").replace(/<\/?mark>|\*\*/g, "").trim();
@@ -658,8 +656,8 @@ document.addEventListener("click", async e => {
   const t = e.target.closest("[data-act]"); if (!t) return;
   const d = t.dataset, f = d.f && V.fields.find(x => x.id === d.f), it = f && item(f);
   switch (d.act) {
-    case "new": $("#pick").close(); return newVisit(null, d.ck);
-    case "new-with": { const list = await api("/api/checklists");
+    case "new": $("#pick").close(); $("#visits").close(); return newVisit(null, d.ck);
+    case "new-with": { $("#visits").close(); const list = await api("/api/checklists");
       $("#pickList").innerHTML = list.map(c => `<button class="ck" data-act="new" data-ck="${c.id}"><b>${esc(c.name)}</b>
         <span>${plural(c.questions, "question")} · ${plural(c.photo_slots, "photo")}${c.name === c.blocks.join(" + ") ? "" : " · " + esc(c.blocks.join(", "))}</span></button>`).join("");
       return $("#pick").showModal(); }
@@ -668,7 +666,8 @@ document.addEventListener("click", async e => {
     case "mail": return openTyped("mail");
     case "left": onlyLeft = !!d.v; return render();
     case "hint": hintFor = hintFor === d.s ? null : d.s; return render();
-    case "del": e.preventDefault(); if (confirm("Delete this visit and its photos?")) { await api(`/api/visits/${d.id}`, {method: "DELETE"}); route(); } return;
+    case "del": e.preventDefault(); if (confirm("Delete this visit and its photos?")) { await api(`/api/visits/${d.id}`, {method: "DELETE"});
+      if (d.id === R.vid) { localStorage.removeItem("svc.last"); go("#/"); } if ($("#visits").open) openVisits(); } return;
     case "photos": { const pick = $("#pickPhotos"); pick.dataset.slot = d.slot || "";
       if (d.slot && scene() === "capture" && !wide()) pick.setAttribute("capture", "environment"); else pick.removeAttribute("capture");  // on the phone: straight to the camera
       return pick.click(); }
@@ -688,7 +687,7 @@ document.addEventListener("click", async e => {
     case "undo": { $("#caption").hidden = true;
       try { const r = await api(`/api/visits/${V.id}/undo`, {method: "POST"}); trail.pop(); await load(true); render(); return say("Taken back", `"${r.said}" changed nothing.`); }
       catch (x) { return say("There is nothing to take back", "", true); } }
-    case "all-visits": allVisits = !allVisits; return render();
+    case "visits": return openVisits();
     case "heard-no": $("#heard").hidden = true; return say("Discarded", "Nothing was changed.");
     case "heard-again": $("#heard").hidden = true; return startRec();
     case "close-panel": return go(`#/v/${V.id}/review/s/${R.b}`, true);
