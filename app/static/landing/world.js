@@ -884,23 +884,6 @@ new IntersectionObserver(([e]) => {
 }).observe(world);
 document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()));
 
-// ---------- How we know it works: the practice visits with hidden traps ----------
-async function loadContent() {
-  try {
-    const r = await fetch('/api/lab/synth');
-    if (!r.ok) throw new Error('no run');
-    const d = await r.json();
-    const kinds = Object.entries(d.by_trap).map(([k, [hit, n]]) => ({ k, hit, n })).sort((a, b) => (a.hit < a.n) - (b.hit < b.n) || b.n - a.n);
-    const hit = kinds.reduce((t, x) => t + x.hit, 0), n = kinds.reduce((t, x) => t + x.n, 0), visits = d.visits.length;
-    const fields = d.visits.reduce((t, v) => t + Object.values(v.counts).reduce((a, b) => a + b, 0), 0);
-    document.getElementById('grade-h').textContent = `Test results · ${visits} simulated visits`;
-    document.getElementById('grade-text').textContent = `${hit} of ${n} planted issues caught.`;
-    document.getElementById('traps').innerHTML = kinds.map(x => `<li class="${x.hit === x.n ? 'ok' : 'miss'}"><span>${esc((d.trap_names || {})[x.k] || x.k.replace(/_/g, ' '))}</span><b>${x.hit} of ${x.n}</b></li>`).join('');
-    document.getElementById('grade-note').textContent = `${fields} fields · ${Math.round(d.accuracy * 100)}% correct · ${d.invented} unsupported answers`;
-    document.getElementById('results').hidden = false;
-  } catch { /* Omit optional results when no scores are available. */ }
-}
-
 document.querySelector('.replay').addEventListener('click', event => {
   event.preventDefault();
   history.replaceState(null, '', '#top');
@@ -916,7 +899,6 @@ resize(); measure();
 sNow = sTarget;
 // A reload jumps back to the top (index.html): start the story there at once instead of flying back through it.
 addEventListener('load', () => { readScroll(); sNow = sTarget; activeCard = undefined; });
-loadContent();
 start();
 if (reduce) { update(performance.now(), 0); render(); }
 
